@@ -69,6 +69,40 @@
   .sheet .row { display: flex; gap: 8px; } .sheet button { flex: 1; font: inherit; font-size: 1.05rem; font-weight: 700; padding: 13px; border-radius: 12px; border: 0; cursor: pointer; }
   .sheet .primary { background: var(--accent); color: #fff; } .sheet .ghost { background: #eef1f5; color: #333; }
   .sheet .err { color: var(--off); font-size: 0.85rem; min-height: 1.2em; margin-bottom: 6px; }
+  /* כריזה (למורשה מחובר) */
+  /* כפתור כריזה: עגול, אדום, תלת-ממדי. בהקלטה/השמעה - הילה מאירה סביבו, סמל עצירה וגל קול */
+  .ann-btn { width: var(--ann, 46px); height: var(--ann, 46px); flex: 0 0 auto; border-radius: 50%; border: 0; padding: 0; cursor: pointer; color: #fff;
+    display: flex; align-items: center; justify-content: center; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+    background: radial-gradient(circle at 32% 24%, #ff9d93 0%, #ef4136 34%, #c41c1c 70%, #8a0f0f 100%);
+    box-shadow: 0 4px 0 #6d0c0c, 0 8px 12px rgba(0,0,0,.4), inset 0 2px 3px rgba(255,255,255,.6), inset 0 -5px 8px rgba(0,0,0,.35);
+    transition: transform .08s, box-shadow .12s, filter .2s; }
+  .ann-btn svg { width: 46%; height: 46%; filter: drop-shadow(0 1px 1px rgba(0,0,0,.45)); }
+  .ann-btn .ic-stop { display: none; }
+  .ann-btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #6d0c0c, 0 3px 6px rgba(0,0,0,.4), inset 0 2px 3px rgba(255,255,255,.5), inset 0 -4px 7px rgba(0,0,0,.4); }
+  .ann-btn.on { transform: translateY(2px); animation: annGlow 1.2s ease-in-out infinite; }
+  .ann-btn.on .ic-mic { display: none; } .ann-btn.on .ic-stop { display: block; }
+  .ann-btn.busy { filter: saturate(.6) brightness(.9); }
+  .ann-btn:disabled { filter: grayscale(.75); opacity: .55; cursor: not-allowed; }
+  @keyframes annGlow {
+    0%, 100% { box-shadow: 0 2px 0 #6d0c0c, 0 4px 8px rgba(0,0,0,.4), inset 0 2px 3px rgba(255,255,255,.55), inset 0 -4px 7px rgba(0,0,0,.35), 0 0 0 3px rgba(255,214,102,.9), 0 0 14px 6px rgba(255,96,64,.75); }
+    50% { box-shadow: 0 2px 0 #6d0c0c, 0 4px 8px rgba(0,0,0,.4), inset 0 2px 3px rgba(255,255,255,.55), inset 0 -4px 7px rgba(0,0,0,.35), 0 0 0 5px rgba(255,230,150,1), 0 0 30px 14px rgba(255,80,50,.95); }
+  }
+  .wave { display: inline-flex; align-items: center; gap: 3px; height: 24px; direction: ltr; }
+  .wave i { display: block; width: 3px; height: 100%; border-radius: 2px; background: currentColor; transform: scaleY(.25); animation: wv .9s ease-in-out infinite; }
+  .wave i:nth-child(2) { animation-delay: -.6s; } .wave i:nth-child(3) { animation-delay: -.25s; } .wave i:nth-child(4) { animation-delay: -.75s; }
+  .wave i:nth-child(5) { animation-delay: -.4s; } .wave i:nth-child(6) { animation-delay: -.1s; } .wave i:nth-child(7) { animation-delay: -.55s; }
+  .wave.live i { animation: none; transition: transform .12s; }
+  @keyframes wv { 0%, 100% { transform: scaleY(.2); } 50% { transform: scaleY(1); } }
+  @media (prefers-reduced-motion: reduce) { .ann-btn.on { animation: none; box-shadow: 0 0 0 4px rgba(255,214,102,.95), 0 0 18px 8px rgba(255,96,64,.8); } .wave i { animation: none; transform: scaleY(.6); } }
+  .fab { position: fixed; z-index: 10; inset-inline-start: 16px; bottom: calc(20px + env(safe-area-inset-bottom)); --ann: 60px; }
+  .fab[hidden] { display: none; }
+  .ann-stage { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px 0 16px; }
+  .ann-stage .ann-btn { --ann: 104px; flex: 0 0 auto; padding: 0; border-radius: 50%; }
+  .ann-stage .wave { height: 34px; gap: 5px; color: var(--off); } .ann-stage .wave i { width: 5px; border-radius: 3px; }
+  .ann-stage .wave[hidden] { display: none; }
+  .ann-time { font-size: 1.9rem; font-weight: 800; font-variant-numeric: tabular-nums; direction: ltr; color: var(--off); line-height: 1; }
+  .ann-hint { font-size: 1rem; font-weight: 700; color: var(--ink); text-align: center; min-height: 1.4em; }
+  .ann-hint.ok { color: var(--on); } .ann-hint.bad { color: var(--off); }
   footer { text-align: center; color: var(--muted); font-size: 0.7rem; padding: 4px 12px 18px; }
   /* מסך רחב: כל השבוע */
   @media (min-width: 980px) {
@@ -99,6 +133,7 @@
 <main id="main"></main>
 <footer id="footer"></footer>
 
+<button class="ann-btn fab" id="fab-announce" hidden onclick="announceOpen()" aria-label="כריזה"><svg class="ic-mic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button>
 <div class="sheet-bg" id="sheet" hidden onclick="if (event.target === this) closeSheet()">
   <div class="sheet" id="sheet-body"></div>
 </div>
@@ -108,7 +143,7 @@ const TOKEN = location.pathname.split("/").filter(Boolean)[1] || "";
 const DAY_ORDER = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 const DAY_HEB = ["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];
 const DAY_LETTER = ["א׳","ב׳","ג׳","ד׳","ה׳","ו׳","ש׳"];
-const KIND = { Bell: "צלצול", Music: "מוסיקה", Exercise: "תרגיל", Message: "הודעה" };
+const KIND = { Bell: "צלצול", Music: "מוסיקה", Exercise: "תרגיל", Message: "הודעה", Voice: "קול" };
 let board = null, etag = null, selDay = null, info = {};
 const pad2 = n => String(n).padStart(2, "0");
 const isoDate = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
@@ -263,7 +298,7 @@ function applyTheme() {
 }
 
 // ---------------- כניסה למורשי עריכה: מייל ← קוד חד-פעמי במייל ----------------
-let me = null, loginEmail = "";
+let me = null, loginEmail = "", myActions = [], announceMax = 30;
 const appApi = async (path, body) => {
   const r = await fetch("/api/app/" + encodeURIComponent(TOKEN) + path, body === undefined ? { credentials: "same-origin" } :
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" });
@@ -274,12 +309,16 @@ function renderMe() {
   const b = document.getElementById("me-btn");
   b.textContent = me ? "👤 " + me.name : "🔑";
   b.setAttribute("aria-label", me ? "מחובר: " + me.name : "כניסה למורשי עריכה");
+  document.getElementById("fab-announce").hidden = !(me && myActions.includes("announce"));
 }
-async function loadMe() { const { ok, d } = await appApi("/me"); if (ok) { me = d.editor; renderMe(); } }
+async function loadMe() {
+  const { ok, d } = await appApi("/me");
+  if (ok) { me = d.editor; myActions = d.actions || []; announceMax = d.announce_max_seconds || 30; renderMe(); }
+}
 function openSheet(html) { document.getElementById("sheet-body").innerHTML = html; document.getElementById("sheet").hidden = false; }
 function closeSheet() { document.getElementById("sheet").hidden = true; }
 function meClick() {
-  if (me) return openSheet(`<h3>👤 ${esc(me.name)}</h3><p>מחובר/ת כ${me.role === "admin" ? "מנהל/ת" : "עורך/ת"}. עריכת הלוח מהאפליקציה תתווסף בעדכון הקרוב.</p>
+  if (me) return openSheet(`<h3>👤 ${esc(me.name)}</h3><p>מחובר/ת כ${me.role === "admin" ? "מנהל/ת" : "עורך/ת"}. לכריזה: כפתור המיקרופון בתחתית המסך. עריכת הלוח מהאפליקציה תתווסף בעדכון הקרוב.</p>
     <div class="row"><button class="ghost" onclick="logout()">יציאה</button><button class="primary" onclick="closeSheet()">סגירה</button></div>`);
   openSheet(`<h3>כניסה למורשי עריכה</h3><p>הקלידו את כתובת המייל שרשומה אצל מנהל המערכת בבית הספר. נשלח אליה קוד כניסה.</p>
     <input type="email" id="lg-email" inputmode="email" autocomplete="email" dir="ltr" placeholder="name@example.com" value="${esc(loginEmail)}">
@@ -309,14 +348,162 @@ async function verifyCode() {
   const { ok, d } = await appApi("/login/verify", { email: loginEmail, code });
   btn.disabled = false;
   if (!ok) { document.getElementById("lg-err").textContent = d.error || "קוד שגוי"; return; }
-  me = d.editor; renderMe(); closeSheet();
+  closeSheet(); await loadMe();
 }
-async function logout() { await appApi("/logout", {}); me = null; renderMe(); closeSheet(); }
+async function logout() { await appApi("/logout", {}); me = null; myActions = []; renderMe(); closeSheet(); }
+
+// ---------------- מקליט כריזה: מיקרופון -> קובץ WAV (16kHz, מונו, 16 ביט) שמנוע ההשמעה יודע לנגן ----------------
+const MicRec = (() => {
+  const RATE = 16000;
+  let stream = null, ctx = null, node = null, src = null, chunks = [], inRate = 0, startedAt = 0, lvl = 0;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  function supported() { return !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && AC); }
+  function release() {
+    try { if (node) { node.onaudioprocess = null; node.disconnect(); } if (src) src.disconnect(); } catch (e) {}
+    try { if (stream) stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    try { if (ctx) ctx.close(); } catch (e) {}
+    stream = ctx = node = src = null; lvl = 0;
+  }
+  async function start() {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    ctx = new AC();
+    if (ctx.state === "suspended") { try { await ctx.resume(); } catch (e) {} }
+    inRate = ctx.sampleRate; chunks = [];
+    src = ctx.createMediaStreamSource(stream);
+    node = ctx.createScriptProcessor(4096, 1, 1);
+    node.onaudioprocess = e => {
+      const d = e.inputBuffer.getChannelData(0); chunks.push(new Float32Array(d));
+      let s = 0; for (let i = 0; i < d.length; i += 8) s += d[i] * d[i];
+      lvl = Math.sqrt(s / (d.length / 8));              // עוצמת הקול כרגע - לאנימציית הגל
+    };
+    src.connect(node); node.connect(ctx.destination);      // הפלט של הצומת שקט - לא מושמע כלום במכשיר המקליט
+    startedAt = Date.now();
+  }
+  function stop() {
+    const n = chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n);
+    let o = 0; chunks.forEach(c => { all.set(c, o); o += c.length; });
+    const ratio = inRate / RATE; release(); chunks = [];
+    const outLen = Math.floor(n / ratio);
+    if (!outLen) return null;
+    const buf = new ArrayBuffer(44 + outLen * 2), v = new DataView(buf);
+    const W = (p, s) => { for (let i = 0; i < s.length; i++) v.setUint8(p + i, s.charCodeAt(i)); };
+    W(0, "RIFF"); v.setUint32(4, 36 + outLen * 2, true); W(8, "WAVE"); W(12, "fmt "); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, RATE, true); v.setUint32(28, RATE * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true); W(36, "data"); v.setUint32(40, outLen * 2, true);
+    for (let i = 0; i < outLen; i++) {
+      const a = Math.floor(i * ratio), b = Math.max(a + 1, Math.min(n, Math.floor((i + 1) * ratio)));
+      let s = 0; for (let j = a; j < b; j++) s += all[j];
+      s = Math.max(-1, Math.min(1, s / (b - a)));
+      v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+    return { blob: new Blob([buf], { type: "audio/wav" }), seconds: outLen / RATE };
+  }
+  return { supported, start, stop, cancel: () => { release(); chunks = []; }, elapsed: () => (Date.now() - startedAt) / 1000, level: () => lvl };
+})();
+// גל הקול: בזמן הקלטה גובה העמודות לפי עוצמת הקול בפועל; בזמן השמעה - אנימציה קבועה
+function waveLive(el, level) {
+  if (!el) return;
+  el.classList.add("live");
+  const k = [0.55, 0.85, 1, 0.7, 0.9, 0.6, 0.8];
+  [...el.children].forEach((b, i) => { b.style.transform = `scaleY(${Math.min(1, 0.14 + level * 9 * k[i % k.length] * (0.75 + Math.random() * 0.5)).toFixed(2)})`; });
+}
+
+// ---------------- כריזה מהאפליקציה: הקלטה -> האתר -> המחשב בבית הספר מוריד ומשמיע ברמקולים ----------------
+// כפתור אדום עגול: הקשה מתחילה הקלטה (הילה, סמל עצירה, גל קול), הקשה נוספת עוצרת ומשדרת.
+// (שידור חי יתווסף בעתיד, כשיהיה שרת עם חיבור רציף - אותו כפתור)
+let annTimer = null, annPoll = null, annMode = "idle", annCmd = null;     // idle | starting | recording | sending | waiting | playing
+const ANN_MIC = `<svg class="ic-mic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg><svg class="ic-stop" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>`;
+function announceClose() { clearInterval(annTimer); clearInterval(annPoll); if (annMode === "recording") MicRec.cancel(); annMode = "idle"; closeSheet(); }
+function announceOpen() {
+  if (!me) return meClick();
+  annMode = "idle";
+  openSheet(`<h3>כריזה</h3>
+    <div class="ann-stage">
+      <button type="button" class="ann-btn" id="an-btn" onclick="announceTap()" aria-label="הקלטה">${ANN_MIC}</button>
+      <span class="wave" id="an-wave" hidden><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+      <div class="ann-time" id="an-time" hidden>0:00</div>
+      <div class="ann-hint" id="an-hint"></div>
+    </div>
+    <div class="row"><button class="ghost" id="an-close" onclick="announceClose()">סגירה</button></div>`);
+  announceView("idle");
+}
+function announceView(mode, text, cls) {
+  annMode = mode;
+  const btn = document.getElementById("an-btn"); if (!btn) return;
+  const live = mode === "recording" || mode === "playing", wave = document.getElementById("an-wave");
+  btn.classList.toggle("on", live);
+  btn.classList.toggle("busy", mode === "starting" || mode === "sending" || mode === "waiting");
+  btn.setAttribute("aria-label", mode === "recording" ? "עצירה ושידור" : mode === "playing" ? "עצירת הכריזה" : "הקלטה");
+  wave.hidden = !live; wave.classList.remove("live"); [...wave.children].forEach(b => { b.style.transform = ""; });
+  document.getElementById("an-time").hidden = mode !== "recording";
+  const hint = document.getElementById("an-hint");
+  hint.className = "ann-hint " + (cls || "");
+  hint.textContent = text || { idle: `הקישו על הכפתור ודברו. עד ${announceMax} שניות.`, starting: "מכין מיקרופון...", recording: "מקליט. הקשה נוספת משדרת ברמקולים.",
+    sending: "שולח...", waiting: "נשלח, ממתין למחשב בבית הספר...", playing: "הכריזה מושמעת ברמקולים. הקשה עוצרת." }[mode] || "";
+  document.getElementById("an-close").textContent = mode === "recording" ? "ביטול (בלי לשדר)" : "סגירה";
+}
+async function announceTap() {
+  if (annMode === "recording") return announceSend();
+  if (annMode === "playing") return announceStop();
+  if (annMode !== "idle") return;
+  if (!MicRec.supported()) return announceView("idle", "הדפדפן הזה לא מאפשר הקלטה מהמיקרופון.", "bad");
+  announceView("starting");
+  try { await MicRec.start(); }
+  catch (e) {
+    return announceView("idle", e && (e.name === "NotAllowedError" || e.name === "SecurityError") ? "אין הרשאה למיקרופון. יש לאשר את המיקרופון בהגדרות הדפדפן ולנסות שוב." : "לא נמצא מיקרופון במכשיר.", "bad");
+  }
+  if (!document.getElementById("an-btn")) { MicRec.cancel(); return; }      // החלון נסגר בינתיים
+  announceView("recording");
+  annTimer = setInterval(() => {
+    const sec = MicRec.elapsed(), el = document.getElementById("an-time");
+    if (el) el.textContent = "0:" + pad2(Math.floor(sec));
+    waveLive(document.getElementById("an-wave"), MicRec.level());
+    if (sec >= announceMax) announceSend();
+  }, 120);
+}
+async function announceSend() {
+  if (annMode !== "recording") return;
+  clearInterval(annTimer);
+  const rec = MicRec.stop();
+  if (!rec || rec.seconds < 0.7) return announceView("idle", "ההקלטה קצרה מדי - לא שודר דבר. הקישו שוב ודברו.", "bad");
+  announceView("sending");
+  let r = null, d = {};
+  try { r = await fetch("/api/app/" + encodeURIComponent(TOKEN) + "/announce", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: rec.blob, credentials: "same-origin" }); d = await r.json(); } catch (e) {}
+  if (!r || !r.ok || d.ok === false) {
+    if (r && r.status === 401) { me = null; myActions = []; renderMe(); }
+    return announceView("idle", d.error || "השליחה נכשלה. בדקו את החיבור לאינטרנט ונסו שוב.", "bad");
+  }
+  announceFollow(d.id, () => {
+    announceView("playing");
+    clearTimeout(announceFollow.t);
+    announceFollow.t = setTimeout(() => { if (annMode === "playing") announceView("idle", "הכריזה הושמעה.", "ok"); }, (Number(d.seconds) + 1) * 1000);
+  });
+}
+function announceFollow(id, onDone) {
+  announceView("waiting");
+  const started = Date.now();
+  clearInterval(annPoll);
+  annPoll = setInterval(async () => {
+    const { ok, d } = await appApi("/command/" + id);
+    if (ok && d.final) {
+      clearInterval(annPoll);
+      if (d.status === "done") onDone(); else announceView("idle", d.message || "הפעולה לא בוצעה", "bad");
+    } else if (ok && annMode === "waiting") announceView("waiting", d.message + "...");
+    else if (Date.now() - started > 120000) { clearInterval(annPoll); announceView("idle", "לא התקבל אישור מהמחשב בבית הספר.", "bad"); }
+  }, 1000);
+}
+async function announceStop() {
+  clearTimeout(announceFollow.t);
+  const { ok, d } = await appApi("/announce", { action: "stop" });
+  if (!ok) return announceView("idle", d.error || "העצירה נכשלה", "bad");
+  announceFollow(d.id, () => announceView("idle", "הכריזה נעצרה.", "ok"));
+}
 
 const ml = document.createElement("link"); ml.rel = "manifest"; ml.href = location.pathname.replace(/\/$/, "") + "/manifest.json"; document.head.appendChild(ml);
 let lastMinute = -1;
 setInterval(() => { renderHeader(); const m = new Date().getMinutes(); if (m !== lastMinute) { lastMinute = m; if (board) renderBoard(); } }, 1000);
 setInterval(load, 30000);
+setInterval(() => { if (me && !document.hidden) loadMe(); }, 60000);     // מורשה מחובר: שומר על קצב בדיקה מהיר במחשב בית הספר
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 matchMedia("(min-width: 980px)").addEventListener("change", renderBoard);
 renderHeader(); load(); loadMe();

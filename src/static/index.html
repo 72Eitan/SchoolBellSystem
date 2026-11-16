@@ -106,6 +106,44 @@
   .bell-btn, .mode-btn { padding: 4px 10px; border-radius: 8px; font-size: 0.82rem; font-weight: 700; white-space: nowrap;
     background: rgba(255,255,255,0.92); color: var(--accent-1); }
   .mode-btn { background: rgba(255,255,255,0.18); color: #fff; font-weight: 600; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.5); }
+  /* כפתור כריזה: עגול, אדום, תלת-ממדי. בהקלטה/השמעה - הילה מאירה סביבו, סמל עצירה וגל קול */
+  .ann-btn { width: var(--ann, 46px); height: var(--ann, 46px); flex: 0 0 auto; border-radius: 50%; border: 0; padding: 0; cursor: pointer; color: #fff;
+    display: flex; align-items: center; justify-content: center; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+    background: radial-gradient(circle at 32% 24%, #ff9d93 0%, #ef4136 34%, #c41c1c 70%, #8a0f0f 100%);
+    box-shadow: 0 4px 0 #6d0c0c, 0 8px 12px rgba(0,0,0,.4), inset 0 2px 3px rgba(255,255,255,.6), inset 0 -5px 8px rgba(0,0,0,.35);
+    transition: transform .08s, box-shadow .12s, filter .2s; }
+  .ann-btn svg { width: 46%; height: 46%; filter: drop-shadow(0 1px 1px rgba(0,0,0,.45)); }
+  .ann-btn .ic-stop { display: none; }
+  .ann-btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #6d0c0c, 0 3px 6px rgba(0,0,0,.4), inset 0 2px 3px rgba(255,255,255,.5), inset 0 -4px 7px rgba(0,0,0,.4); }
+  .ann-btn.on { transform: translateY(2px); animation: annGlow 1.2s ease-in-out infinite; }
+  .ann-btn.on .ic-mic { display: none; } .ann-btn.on .ic-stop { display: block; }
+  .ann-btn.busy { filter: saturate(.6) brightness(.9); }
+  .ann-btn:disabled { filter: grayscale(.75); opacity: .55; cursor: not-allowed; }
+  @keyframes annGlow {
+    0%, 100% { box-shadow: 0 2px 0 #6d0c0c, 0 4px 8px rgba(0,0,0,.4), inset 0 2px 3px rgba(255,255,255,.55), inset 0 -4px 7px rgba(0,0,0,.35), 0 0 0 3px rgba(255,214,102,.9), 0 0 14px 6px rgba(255,96,64,.75); }
+    50% { box-shadow: 0 2px 0 #6d0c0c, 0 4px 8px rgba(0,0,0,.4), inset 0 2px 3px rgba(255,255,255,.55), inset 0 -4px 7px rgba(0,0,0,.35), 0 0 0 5px rgba(255,230,150,1), 0 0 30px 14px rgba(255,80,50,.95); }
+  }
+  .wave { display: inline-flex; align-items: center; gap: 3px; height: 24px; direction: ltr; }
+  .wave i { display: block; width: 3px; height: 100%; border-radius: 2px; background: currentColor; transform: scaleY(.25); animation: wv .9s ease-in-out infinite; }
+  .wave i:nth-child(2) { animation-delay: -.6s; } .wave i:nth-child(3) { animation-delay: -.25s; } .wave i:nth-child(4) { animation-delay: -.75s; }
+  .wave i:nth-child(5) { animation-delay: -.4s; } .wave i:nth-child(6) { animation-delay: -.1s; } .wave i:nth-child(7) { animation-delay: -.55s; }
+  .wave.live i { animation: none; transition: transform .12s; }
+  @keyframes wv { 0%, 100% { transform: scaleY(.2); } 50% { transform: scaleY(1); } }
+  @media (prefers-reduced-motion: reduce) { .ann-btn.on { animation: none; box-shadow: 0 0 0 4px rgba(255,214,102,.95), 0 0 18px 8px rgba(255,96,64,.8); } .wave i { animation: none; transform: scaleY(.6); } }
+  .ann-wrap { position: relative; display: flex; align-items: center; margin-inline-end: 8px; }
+  body.compact .ann-wrap { --ann: 36px; }
+  .ann-pop { position: absolute; z-index: 60; top: calc(100% + 10px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
+    background: rgba(24,24,32,.94); color: #fff; border-radius: 12px; padding: 7px 12px; white-space: nowrap; font-size: 0.82rem; font-weight: 700;
+    box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+  .ann-pop[hidden], .ann-pop .wave[hidden], .ann-cancel[hidden] { display: none; }
+  .ann-pop .wave { color: #ff8266; }
+  .ann-cancel { background: rgba(255,255,255,.16); color: #fff; border-radius: 8px; padding: 3px 9px; font-size: 0.78rem; font-weight: 700; }
+  .voice-row { display: flex; align-items: center; gap: 12px; min-height: 52px; --ann: 44px; }
+  .voice-row .wave { color: #d93030; } .voice-row .wave[hidden], #vrec-cancel[hidden] { display: none; }
+  .scope-days .all-days { font-weight: 700; margin-inline-start: 0; }
+  .scope-days { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(0,0,0,.1); line-height: 1.9; }
+  .scope-days label { display: inline-block; margin: 0 6px; white-space: nowrap; cursor: pointer; }
+  .today-only { display: inline-block; background: #fff3d6; color: #916300; border-radius: 999px; padding: 0 7px; cursor: pointer; }
   .bell-btn.playing, .test-btn.playing { background: #d93030; color: #fff; animation: pulse 1s ease-in-out infinite; }
   @keyframes pulse { 50% { box-shadow: 0 0 0 4px rgba(217,48,48,0.35); } }
 
@@ -588,6 +626,10 @@
     </div>
   </div>
   <div class="hdr-side hdr-left">
+    <div class="ann-wrap">
+      <button type="button" class="ann-btn" id="btn-announce" aria-label="כריזה" title="כריזה: לחיצה מתחילה הקלטה, לחיצה נוספת משדרת ברמקולים"><svg class="ic-mic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg><svg class="ic-stop" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></button>
+      <div class="ann-pop" id="ann-pop" hidden><span class="wave" id="ann-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span id="announce-text"></span><button type="button" class="ann-cancel" id="ann-cancel">ביטול</button></div>
+    </div>
     <div class="hdr-buttons">
       <button type="button" class="bell-btn test-btn" id="btn-manual-bell" onclick="testSound()" title="צלצול ידני: משמיע את הצלצול הסטנדרטי ברמקולים. לחיצה נוספת עוצרת">🔔 צלצול ידני</button>
       <button type="button" class="mode-btn" id="btn-mode" onclick="toggleMode()">✏️ עריכה</button>
@@ -631,6 +673,7 @@
           <option value="Bell">🔔 צלצול</option>
           <option value="Music">🎵 מוסיקה</option>
           <option value="Exercise">🚨 תרגיל</option>
+          <option value="Voice">קול (הודעה מוקלטת)</option>
           <option value="Message">💬 הודעה (ללא צלצול)</option>
         </select>
       </div>
@@ -689,6 +732,28 @@
         <button type="button" class="btn-ghost test-btn" onclick="testSound(document.getElementById('f-audio').value, parseInt(document.getElementById('f-volume-num').value, 10))" title="השמעת הקובץ ברמקולים לבדיקה. לחיצה נוספת עוצרת">▶ בדיקה</button>
       </div>
     </div>
+    <div class="voice-only" id="voice-fields" style="display:none;">
+      <div class="field">
+        <label>הקלטה חדשה</label>
+        <div class="voice-row">
+          <button type="button" class="ann-btn" id="vrec-btn" onclick="vrecClick()" aria-label="הקלטה" title="הקלטה: לחיצה מתחילה, לחיצה נוספת שומרת"><svg class="ic-mic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg><svg class="ic-stop" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></button>
+          <span class="wave" id="vrec-wave" hidden><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <span class="hint" id="vrec-text"></span>
+          <button type="button" class="btn-ghost btn-small" id="vrec-cancel" onclick="vrecStop(true)" hidden>ביטול</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>או הקלטה שמורה</label>
+        <select id="f-recordings" onchange="pickRecording(this.value)"><option value="">בחירת הקלטה שמורה...</option></select>
+      </div>
+      <div class="field">
+        <label>מתי להשמיע</label>
+        <div class="seg">
+          <label><input type="radio" name="f-once" value="1"> חד-פעמי (אחרי ההשמעה האירוע עובר ל"לא פעיל")</label>
+          <label><input type="radio" name="f-once" value="0"> קבוע (כל שבוע בימים המסומנים)</label>
+        </div>
+      </div>
+    </div>
     <div class="field sound-only">
       <label>עוצמת שמע (%)</label>
       <div class="vol-modal-row">
@@ -737,7 +802,7 @@
     <div class="field"><label>על אילו אירועים</label>
       <select id="bulk-scope" onchange="bulkScopeChanged()">
         <option value="all">כל האירועים</option><option value="type:Bell">כל הצלצולים</option>
-        <option value="type:Music">כל המוסיקה</option><option value="type:Exercise">כל התרגילים</option>
+        <option value="type:Music">כל המוסיקה</option><option value="type:Exercise">כל התרגילים</option><option value="type:Voice">כל אירועי הקול</option>
         <option value="audio">כל האירועים שמנגנים קובץ מסוים</option></select></div>
     <div class="field" id="bulk-audio-field" style="display:none"><label>קובץ השמע שמתנגן היום</label><select id="bulk-audio"></select></div>
     <div class="field"><label>באילו ימים</label><div class="bulk-days" id="bulk-days"></div></div>
@@ -942,14 +1007,15 @@
 <div class="toast" id="toast"></div>
 
 <script>
-const CLIENT_VERSION = "2026.11.12-1";   // חייב להתאים ל-SERVER_VERSION ב-web_server.py
+const CLIENT_VERSION = "2026.11.16-3";   // חייב להתאים ל-SERVER_VERSION ב-web_server.py
 const RESTART_HINT = "יש לסגור את חלון הניהול ולהריץ שוב את start_all.bat (הוא עוצר את העותקים הישנים ומפעיל מחדש).";
 const DAY_ORDER = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 const DAY_HEB   = ["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];
-const TYPE_ICON = {"Bell":"🔔","Music":"🎵","Exercise":"🚨","Message":"💬"};
+const TYPE_ICON = {"Bell":"🔔","Music":"🎵","Exercise":"🚨","Message":"💬",
+  "Voice":'<svg viewBox="0 0 24 24" width="15" height="15" fill="#c62828" aria-hidden="true" style="vertical-align:-2px"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>'};
 // סימן ✓ כגרפיקה ולא כתו - כדי שיופיע בכל מחשב (גם Windows 7 בלי גופני סמלים)
 const CHECK_SVG = '<svg viewBox="0 0 16 16" width="14" height="14" style="vertical-align:middle"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const DEFAULT_FADE = {"Bell": 2, "Music": 4, "Exercise": 2};
+const DEFAULT_FADE = {"Bell": 2, "Music": 4, "Exercise": 2, "Voice": 0};
 const FONT_SIZES = {small: "13px", normal: "15px", large: "18px"};
 
 let schedule = null;
@@ -975,7 +1041,7 @@ function todayIso() { return isoDate(new Date()); }
 function ddmm(iso) { const [y,m,d] = iso.split("-"); return `${d}/${m}`; }
 function timeToSec(t) { const p = (t || "0:0:0").split(":").map(x => parseInt(x, 10) || 0); return p[0]*3600 + p[1]*60 + (p[2]||0); }
 function secToTime(s) { s = ((s % 86400) + 86400) % 86400; return `${pad2(Math.floor(s/3600))}:${pad2(Math.floor(s%3600/60))}:${pad2(s%60)}`; }
-function normType(t) { t = String(t || "Bell").toLowerCase(); return ({ music: "Music", exercise: "Exercise", message: "Message" })[t] || "Bell"; }
+function normType(t) { t = String(t || "Bell").toLowerCase(); return ({ music: "Music", exercise: "Exercise", message: "Message", voice: "Voice" })[t] || "Bell"; }
 // הודעה = בלי צליל: לא נחשבת "אירוע קודם/הבא", לא "סוף יום" ולא במניין האירועים
 function isSoundEv(ev) { return normType(ev.type) !== "Message"; }
 function parseTimeInput(v) {
@@ -1082,7 +1148,7 @@ function silentEntryOn(dateIso) {
 function activeSoundOn(ev, dateIso) { return !silentEntryOn(dateIso) && activeOn(ev, dateIso) && isSoundEv(ev); }
 // אותה שעה: הצלצול לפני המוסיקה (כמו במנוע)
 function byTimeThenPriority(a, b) { return a.ev.time.localeCompare(b.ev.time) || typePriority(b.ev) - typePriority(a.ev); }
-function typePriority(ev) { const t = normType(ev.type); return t === "Exercise" ? 3 : (t === "Bell" ? 2 : 1); }
+function typePriority(ev) { const t = normType(ev.type); return t === "Exercise" ? 4 : t === "Voice" ? 3 : (t === "Bell" ? 2 : 1); }
 function getAdjacentEvents(now) {
   const todayIdx = now.getDay();
   const nowStr = `${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
@@ -1304,12 +1370,15 @@ function buildCard(dayKey, idx, ev, isNext) {
   if (ev.enabled === false) note = isMsg ? "הודעה לא פעילה" : "אירוע לא פעיל";
   else if (skipActive) note = ev.skip_date === todayIso() ? "יחזור לפעילות מחר" : `מושבת ב-${ddmm(ev.skip_date)} בלבד`;
   const isOn = ev.enabled !== false && !skipActive;
+  setTimeout(() => { const t = card.querySelector(".today-only"); if (t) t.addEventListener("click", e => { e.stopPropagation(); cancelTodayOnly(dayKey, idx); }); }, 0);
   const vol = ev.volume ?? 85;
   const audioMissing = !isMsg && missingAudio.has(String(ev.audio || ""));
   if (audioMissing) {
     card.classList.add("audio-missing");
     note = (note ? note + " · " : "") + "⚠ קובץ שמע לא נמצא";
   }
+  if (ev.once_date && ev.enabled !== false) note = (note ? note + " · " : "") + `חד-פעמי · ${ddmm(ev.once_date)}`;
+  if (ev._base) note = (note ? note + " · " : "") + `<span class="today-only" title="לחצו לביטול השינוי">שינוי להיום בלבד</span>`;
   const audioName = String(ev.audio || "(לא נבחר קובץ)");
   const typeTitle = isMsg ? "עריכת ההודעה" : (audioMissing ? "⚠ לא נמצא: " : "קובץ נוכחי: ") + audioName + " — לחץ להחלפה";
   const topRow = `
@@ -1610,21 +1679,238 @@ async function pollBellState() {
   if (Date.now() - bellStartedAt < 2500) return;     // המנוע עוד לא הספיק להתחיל לנגן
   if (!!data.playing !== bellPlaying) setBellPlaying(!!data.playing);
 }
+// ---------------- מקליט כריזה: מיקרופון -> קובץ WAV (16kHz, מונו, 16 ביט) שמנוע ההשמעה יודע לנגן ----------------
+const MicRec = (() => {
+  const RATE = 16000;
+  let stream = null, ctx = null, node = null, src = null, chunks = [], inRate = 0, startedAt = 0, lvl = 0;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  function supported() { return !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && AC); }
+  function release() {
+    try { if (node) { node.onaudioprocess = null; node.disconnect(); } if (src) src.disconnect(); } catch (e) {}
+    try { if (stream) stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    try { if (ctx) ctx.close(); } catch (e) {}
+    stream = ctx = node = src = null; lvl = 0;
+  }
+  async function start() {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    ctx = new AC();
+    if (ctx.state === "suspended") { try { await ctx.resume(); } catch (e) {} }
+    inRate = ctx.sampleRate; chunks = [];
+    src = ctx.createMediaStreamSource(stream);
+    node = ctx.createScriptProcessor(4096, 1, 1);
+    node.onaudioprocess = e => {
+      const d = e.inputBuffer.getChannelData(0); chunks.push(new Float32Array(d));
+      let s = 0; for (let i = 0; i < d.length; i += 8) s += d[i] * d[i];
+      lvl = Math.sqrt(s / (d.length / 8));              // עוצמת הקול כרגע - לאנימציית הגל
+    };
+    src.connect(node); node.connect(ctx.destination);      // הפלט של הצומת שקט - לא מושמע כלום במכשיר המקליט
+    startedAt = Date.now();
+  }
+  function stop() {
+    const n = chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n);
+    let o = 0; chunks.forEach(c => { all.set(c, o); o += c.length; });
+    const ratio = inRate / RATE; release(); chunks = [];
+    const outLen = Math.floor(n / ratio);
+    if (!outLen) return null;
+    const buf = new ArrayBuffer(44 + outLen * 2), v = new DataView(buf);
+    const W = (p, s) => { for (let i = 0; i < s.length; i++) v.setUint8(p + i, s.charCodeAt(i)); };
+    W(0, "RIFF"); v.setUint32(4, 36 + outLen * 2, true); W(8, "WAVE"); W(12, "fmt "); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, RATE, true); v.setUint32(28, RATE * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true); W(36, "data"); v.setUint32(40, outLen * 2, true);
+    for (let i = 0; i < outLen; i++) {
+      const a = Math.floor(i * ratio), b = Math.max(a + 1, Math.min(n, Math.floor((i + 1) * ratio)));
+      let s = 0; for (let j = a; j < b; j++) s += all[j];
+      s = Math.max(-1, Math.min(1, s / (b - a)));
+      v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+    return { blob: new Blob([buf], { type: "audio/wav" }), seconds: outLen / RATE };
+  }
+  return { supported, start, stop, cancel: () => { release(); chunks = []; }, elapsed: () => (Date.now() - startedAt) / 1000, level: () => lvl };
+})();
+// גל הקול: בזמן הקלטה גובה העמודות לפי עוצמת הקול בפועל; בזמן השמעה - אנימציה קבועה
+function waveLive(el, level) {
+  if (!el) return;
+  el.classList.add("live");
+  const k = [0.55, 0.85, 1, 0.7, 0.9, 0.6, 0.8];
+  [...el.children].forEach((b, i) => { b.style.transform = `scaleY(${Math.min(1, 0.14 + level * 9 * k[i % k.length] * (0.75 + Math.random() * 0.5)).toFixed(2)})`; });
+}
+
+// כפתור "כריזה" בכותרת: לחיצה מתחילה הקלטה (הילה סביב הכפתור, סמל עצירה וגל קול), לחיצה נוספת עוצרת ומשדרת ברמקולים
+// בעדיפות העליונה. בזמן ההשמעה לחיצה עוצרת אותה. (שידור חי יתווסף בעתיד - אותו כפתור, מקור אחר)
+const ANNOUNCE_MAX_S = 30, ANNOUNCE_MIN_S = 0.7;
+let annState = "idle", annTimer = null, annPlayTimer = null;     // idle | starting | recording | sending | playing
+function setAnnounce(state, text) {
+  annState = state;
+  const btn = document.getElementById("btn-announce"), wave = document.getElementById("ann-wave");
+  const live = state === "recording" || state === "playing";
+  btn.classList.toggle("on", live);
+  btn.classList.toggle("busy", state === "starting" || state === "sending");
+  btn.title = { idle: "כריזה: לחיצה מתחילה הקלטה, לחיצה נוספת משדרת ברמקולים", recording: "עצירת ההקלטה ושידור ברמקולים", playing: "עצירת הכריזה" }[state] || "";
+  document.getElementById("ann-pop").hidden = state === "idle";
+  wave.hidden = !live; wave.classList.remove("live"); [...wave.children].forEach(b => { b.style.transform = ""; });
+  document.getElementById("ann-cancel").hidden = state !== "recording";
+  document.getElementById("announce-text").textContent = text || { starting: "מכין מיקרופון...", sending: "שולח...", playing: "משודר ברמקולים · לחיצה עוצרת" }[state] || "";
+}
+async function announceClick() {
+  if (!requireEdit()) return;
+  if (annState === "recording") return announceFinish(false);
+  if (annState === "playing") {
+    clearTimeout(annPlayTimer); setAnnounce("idle");
+    await api("/api/announce", "POST", { action: "stop" });
+    return;
+  }
+  if (annState !== "idle") return;
+  if (!MicRec.supported()) { showToast("כריזה מכאן אפשרית רק במחשב הצלצולים עצמו. ממחשב אחר או מטלפון: דרך האפליקציה (קישור הצפייה)."); return; }
+  setAnnounce("starting");
+  try { await MicRec.start(); }
+  catch (err) {
+    setAnnounce("idle");
+    showToast(err && (err.name === "NotAllowedError" || err.name === "SecurityError") ? "אין הרשאה למיקרופון. יש לאשר את המיקרופון בדפדפן ולנסות שוב." : "לא נמצא מיקרופון במחשב");
+    return;
+  }
+  const label = sec => `מקליט 0:${pad2(Math.floor(sec))} · לחיצה נוספת משדרת`;
+  setAnnounce("recording", label(0));
+  annTimer = setInterval(() => {
+    const sec = MicRec.elapsed();
+    document.getElementById("announce-text").textContent = label(sec);
+    waveLive(document.getElementById("ann-wave"), MicRec.level());
+    if (sec >= ANNOUNCE_MAX_S) announceFinish(false);
+  }, 120);
+}
+async function announceFinish(cancel) {
+  if (annState !== "recording") return;
+  clearInterval(annTimer);
+  if (cancel) { MicRec.cancel(); setAnnounce("idle"); showToast("ההקלטה בוטלה - לא שודר דבר"); return; }
+  const rec = MicRec.stop();
+  if (!rec || rec.seconds < ANNOUNCE_MIN_S) { setAnnounce("idle"); showToast("ההקלטה קצרה מדי - לא שודר דבר"); return; }
+  setAnnounce("sending");
+  let res = null, data = null;
+  try { res = await fetch("/api/announce", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: rec.blob }); data = await res.json(); } catch (x) {}
+  if (!res || !res.ok) { setAnnounce("idle"); showToast((data && data.error) || "הכריזה נכשלה"); return; }
+  setAnnounce("playing");
+  annPlayTimer = setTimeout(() => setAnnounce("idle"), (Number(data.seconds) + 1.5) * 1000);
+}
+(() => {
+  document.getElementById("btn-announce").addEventListener("click", announceClick);
+  document.getElementById("ann-cancel").addEventListener("click", () => announceFinish(true));
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && annState === "recording") announceFinish(true); });
+  window.addEventListener("blur", () => announceFinish(true));       // החלון איבד פוקוס באמצע הקלטה - לא משדרים בלי כוונה
+})();
+
+// ---------------- אירוע מסוג "קול": הקלטה בחלון האירוע (נשמרת כקובץ ומצורפת לאירוע) או בחירת הקלטה שמורה ----------------
+const VREC_MAX_S = 120;
+let vrecState = "idle", vrecTimer = null;        // idle | starting | recording | saving
+function setOnce(on) { document.querySelectorAll('input[name="f-once"]').forEach(r => { r.checked = r.value === (on ? "1" : "0"); }); }
+function getOnce() { const r = document.querySelector('input[name="f-once"]:checked'); return !!r && r.value === "1"; }
+function vrecView(state, text) {
+  vrecState = state;
+  const btn = document.getElementById("vrec-btn"), wave = document.getElementById("vrec-wave");
+  btn.classList.toggle("on", state === "recording");
+  btn.classList.toggle("busy", state === "starting" || state === "saving");
+  wave.hidden = state !== "recording"; wave.classList.remove("live"); [...wave.children].forEach(b => { b.style.transform = ""; });
+  document.getElementById("vrec-cancel").hidden = state !== "recording";
+  document.getElementById("vrec-text").textContent = text || { idle: "לחיצה מתחילה הקלטה. לחיצה נוספת שומרת אותה כקובץ ומצרפת לאירוע.", starting: "מכין מיקרופון...", saving: "שומר..." }[state] || "";
+}
+async function vrecClick() {
+  if (vrecState === "recording") return vrecStop(false);
+  if (vrecState !== "idle") return;
+  if (annState !== "idle") { showToast("אי אפשר להקליט בזמן כריזה"); return; }
+  if (!MicRec.supported()) { vrecView("idle", "הקלטה אפשרית רק במחשב הצלצולים עצמו. ממחשב אחר אפשר לבחור הקלטה שמורה או קובץ."); return; }
+  vrecView("starting");
+  try { await MicRec.start(); }
+  catch (err) { vrecView("idle", err && (err.name === "NotAllowedError" || err.name === "SecurityError") ? "אין הרשאה למיקרופון. יש לאשר את המיקרופון בדפדפן." : "לא נמצא מיקרופון במחשב."); return; }
+  const label = sec => `מקליט ${Math.floor(sec / 60)}:${pad2(Math.floor(sec % 60))} · לחיצה נוספת שומרת`;
+  vrecView("recording", label(0));
+  vrecTimer = setInterval(() => {
+    const sec = MicRec.elapsed();
+    document.getElementById("vrec-text").textContent = label(sec);
+    waveLive(document.getElementById("vrec-wave"), MicRec.level());
+    if (sec >= VREC_MAX_S) vrecStop(false);
+  }, 120);
+}
+async function vrecStop(cancel) {
+  if (vrecState !== "recording") return;
+  clearInterval(vrecTimer);
+  if (cancel) { MicRec.cancel(); vrecView("idle"); return; }
+  const rec = MicRec.stop();
+  if (!rec || rec.seconds < 0.7) { vrecView("idle", "ההקלטה קצרה מדי. לחצו שוב ודברו."); return; }
+  vrecView("saving");
+  const name = document.getElementById("f-label").value.trim();
+  let res = null, data = null;
+  try { res = await fetch("/api/recordings?name=" + encodeURIComponent(name), { method: "POST", headers: { "Content-Type": "audio/wav" }, body: rec.blob }); data = await res.json(); } catch (x) {}
+  if (!res || !res.ok) { vrecView("idle", (data && data.error) || "השמירה נכשלה"); return; }
+  await loadRecordings(data.value);
+  useRecording(data.value, data.seconds);
+  vrecView("idle", `ההקלטה נשמרה (${Math.round(data.seconds)} שניות) וצורפה לאירוע. "▶ בדיקה" משמיע אותה ברמקולים.`);
+}
+let recordingsList = [];
+async function loadRecordings(selected) {
+  const { data } = await api("/api/recordings");
+  recordingsList = (data && data.recordings) || [];
+  const sel = document.getElementById("f-recordings"), cur = selected || document.getElementById("f-audio").value;
+  sel.innerHTML = `<option value="">בחירת הקלטה שמורה...</option>` + recordingsList.map(r =>
+    `<option value="${escapeHtml(r.value)}">${escapeHtml(r.name)} (${Math.round(r.seconds)} שנ')</option>`).join("");
+  sel.value = recordingsList.some(r => r.value === cur) ? cur : "";
+}
+function useRecording(value, seconds) {
+  document.getElementById("f-audio").value = value;
+  if (seconds) document.getElementById("f-duration").value = Math.max(1, Math.ceil(seconds) + 1);
+  document.getElementById("f-recordings").value = recordingsList.some(r => r.value === value) ? value : "";
+}
+function pickRecording(value) { const r = recordingsList.find(x => x.value === value); if (r) useRecording(r.value, r.seconds); }
+
+// ---------------- כל שינוי באירוע שואל: רק להיום (מחר חוזר לבד למה שהיה) או קבוע ----------------
+// שינוי קבוע יכול לחול גם על אותו אירוע בימים אחרים (ימים לבחירה). אירוע עם שינוי להיום מגיע מהשרת
+// עם הערכים של היום, ועם _base = הערכים הקבועים שלו.
+function baseOf(ev) { return Object.assign({}, ev, ev._base || {}); }
+function isTodayKey(day) { return day === DAY_ORDER[new Date().getDay()]; }
+const TODAY_ONLY_LABEL = "רק להיום (מחר חוזר למה שהיה)";
+async function askChangeScope(day, ev) {
+  const others = sameEventOnOtherDays(day, ev, () => true), today = isTodayKey(day);
+  if (!today && !others.length) return { scope: "permanent", targets: [] };
+  let msg = `"<b>${escapeHtml(ev.label || "")}</b>" בשעה <b dir="ltr">${baseOf(ev).time}</b>, יום ${DAY_HEB[DAY_ORDER.indexOf(day)]}.`;
+  if (others.length) msg += `<div class="scope-days">שינוי קבוע יחול גם על אותו אירוע בימים המסומנים:<br>` +
+    (others.length > 1 ? `<label class="all-days"><input type="checkbox" checked onchange="this.closest('.scope-days').querySelectorAll('input[value]').forEach(c => { c.checked = this.checked; })"> כל הימים</label><br>` : "") +
+    others.map(o => `<label><input type="checkbox" value="${o.day}" checked onchange="const b = this.closest('.scope-days'), a = b.querySelector('.all-days input'); if (a) a.checked = [...b.querySelectorAll('input[value]')].every(c => c.checked);"> ${DAY_HEB[DAY_ORDER.indexOf(o.day)]}</label>`).join("") + `</div>`;
+  const opts = [];
+  if (today) opts.push({ label: TODAY_ONLY_LABEL, value: "today", cls: "btn-today" });
+  opts.push({ label: others.length ? "קבוע, גם בימים המסומנים" : "קבוע", value: "permanent", cls: "btn-primary" });
+  opts.push({ label: "ביטול", value: null, cls: "btn-cancel" });
+  const v = await showChoice("שינוי באירוע", msg, opts);
+  if (!v) return null;
+  return { scope: v, targets: v === "permanent" ? others.filter(o => choiceChecked.includes(o.day)) : [] };
+}
 async function quickUpdateEvent(day, index, fields) {
   if (!requireEdit()) return;
   markActivity();
-  const { ok } = await api("/api/event/quick", "PATCH", { day, index, fields });
+  const plan = await askChangeScope(day, schedule.weekly_schedule[day][index]);
+  if (!plan) { render(); return; }                 // ביטול: מחזירים את הקובייה (למשל סרגל העוצמה) למצב הקודם
+  const res = plan.scope === "today" ? await api("/api/event/quick", "PATCH", { day, index, fields, scope: "today" })
+    : plan.targets.length ? await api("/api/events/quick", "PATCH", { items: [{ day, index, fields }].concat(plan.targets.map(t => ({ ...t, fields }))) })
+    : await api("/api/event/quick", "PATCH", { day, index, fields });
+  if (!res.ok) { showToast((res.data && res.data.error) || "שגיאה בעדכון"); return; }
+  if (plan.scope === "today") showToast("השינוי חל להיום בלבד");
+  else if (plan.targets.length) showToast(`עודכן ב-${plan.targets.length + 1} ימים`);
+  await fetchSchedule();
+}
+async function cancelTodayOnly(day, index) {
+  if (!requireEdit()) return;
+  const ev = schedule.weekly_schedule[day][index];
+  const v = await showChoice("שינוי להיום בלבד", `ל"<b>${escapeHtml(ev.label || "")}</b>" יש שינוי שחל רק היום. מחר הוא יחזור לבד למה שהיה.`, [
+    { label: "לבטל את השינוי כבר עכשיו", value: "undo", cls: "btn-primary" }, { label: "להשאיר", value: null, cls: "btn-cancel" }]);
+  if (!v) return;
+  const { ok } = await api("/api/event/quick", "PATCH", { day, index, fields: { today_only: null } });
   if (!ok) { showToast("שגיאה בעדכון"); return; }
   await fetchSchedule();
 }
 
 // אותו אירוע בימים אחרים = אותה שעה ואותו תיאור
 function sameEventOnOtherDays(day, ev, predicate) {
-  const out = [];
+  const out = [], base = baseOf(ev);
   DAY_ORDER.forEach(d => {
     if (d === day) return;
     (schedule.weekly_schedule[d] || []).forEach((e, i) => {
-      if (e.time === ev.time && (e.label || "").trim() === (ev.label || "").trim() && predicate(e)) out.push({ day: d, index: i });
+      if (e.time === base.time && (e.label || "").trim() === (base.label || "").trim() && predicate(e)) out.push({ day: d, index: i });
     });
   });
   return out;
@@ -1919,6 +2205,9 @@ function onTypeChange(userChanged) {
   const type = currentModalType(), isMusic = type === "Music", isMsg = type === "Message";
   document.querySelectorAll("#overlay .sound-only").forEach(el => { el.style.display = isMsg ? "none" : ""; });
   document.querySelectorAll("#overlay .music-only").forEach(el => { el.style.display = isMusic ? "" : "none"; });
+  const isVoice = type === "Voice";
+  document.querySelectorAll("#overlay .voice-only").forEach(el => { el.style.display = isVoice ? "" : "none"; });
+  if (!isVoice) vrecStop(true); else { vrecView("idle"); loadRecordings(); }
   document.getElementById("msg-fields").style.display = isMsg ? "" : "none";
   document.getElementById("label-label").textContent = isMsg ? "כותרת ההודעה" : "תיאור האירוע";
   if (isMsg) {
@@ -1931,7 +2220,8 @@ function onTypeChange(userChanged) {
   document.getElementById("bell-duration-field").style.display = isMusic ? "none" : "";
   document.getElementById("music-end-field").style.display = isMusic ? "" : "none";
   document.getElementById("music-total-field").style.display = isMusic ? "" : "none";
-  document.getElementById("audio-label").textContent = isMusic ? "תיקיית מוסיקה (או קובץ בודד)" : "קובץ צלצול";
+  document.getElementById("audio-label").textContent = isMusic ? "תיקיית מוסיקה (או קובץ בודד)" : isVoice ? "קובץ ההקלטה שיושמע" : "קובץ צלצול";
+  if (isVoice && userChanged) { document.getElementById("f-loop").checked = false; if (modalState.mode === "add") setOnce(true); }
   if (userChanged) {
     const start = parseTimeInput(document.getElementById("f-start").value) || "08:00:00";
     if (isMusic) {
@@ -1982,6 +2272,7 @@ function openModal(mode, day, index) {
   document.getElementById("f-fadein").value = ev.fade_in_s ?? DEFAULT_FADE[type];
   document.getElementById("f-fadeout").value = ev.fade_out_s ?? DEFAULT_FADE[type];
   document.getElementById("f-loop").checked = !!ev.loop;
+  setOnce(!!ev.once_date);
   document.getElementById("f-msg-body").value = ev.msg_body || "";
   document.querySelectorAll('input[name="f-msg-display"]').forEach(r => { r.checked = r.value === (ev.msg_display || "board"); });
   document.getElementById("f-msg-size").value = ev.msg_size || "normal";
@@ -2033,7 +2324,7 @@ function updateMsgPreview() {
     : msgInner(ev);
 }
 document.getElementById("f-label").addEventListener("input", () => { if (currentModalType() === "Message") updateMsgPreview(); });
-function closeModal() { document.getElementById("overlay").classList.add("hidden"); closeTimePicker(); }
+function closeModal() { vrecStop(true); document.getElementById("overlay").classList.add("hidden"); closeTimePicker(); }
 function closeEventModalAutosave() {
   // סגירה ב-✕ או בלחיצה בחוץ שומרת: בעריכה תמיד, באירוע חדש רק אם הוזן תיאור
   if (modalState.mode === "edit" || document.getElementById("f-label").value.trim()) saveEvent();
@@ -2085,6 +2376,11 @@ async function saveEvent() {
     msg_color: document.getElementById("f-msg-color").value, msg_bg: document.getElementById("f-msg-bg").value,
   });
   if (!event.enabled) delete event.skip_date;
+  if (type === "Voice") {
+    if (vrecState !== "idle") { showToast("ההקלטה עוד לא נשמרה. לחצו על הכפתור האדום כדי לסיים אותה."); return; }
+    if (!audio) { showToast("לאירוע קול צריך הקלטה: הקליטו עכשיו או בחרו הקלטה שמורה."); return; }
+    event.once = getOnce();
+  }
 
   // ימים מסומנים בחלון (בלי הודעה נוספת אחרי השמירה)
   const days = selectedModalDays();
@@ -2098,6 +2394,20 @@ async function saveEvent() {
 
   savingEvent = true;
   try {
+    if (modalState.mode === "edit" && isTodayKey(modalState.day)) {
+      const sc = await showChoice("שמירת השינוי", `איך לשמור את השינוי ב"<b>${escapeHtml(event.label)}</b>"?`, [
+        { label: TODAY_ONLY_LABEL, value: "today", cls: "btn-today" },
+        { label: days.length > 1 ? `קבוע, ב-${days.length} הימים המסומנים בחלון` : "קבוע", value: "permanent", cls: "btn-primary" },
+        { label: "ביטול", value: null, cls: "btn-cancel" }]);
+      if (sc === null) return;                // החלון נשאר פתוח
+      if (sc === "today") {
+        const r = await api("/api/event", "PUT", { day: modalState.day, index: modalState.index, event, scope: "today" });
+        if (!r.ok) { showToast((r.data && r.data.error) || "שגיאה בשמירה"); return; }
+        showToast("השינוי חל להיום בלבד");
+        markActivity(); closeModal(); await fetchSchedule();
+        return;
+      }
+    }
     if (remove.length) {
       const names = remove.map(r => DAY_HEB[DAY_ORDER.indexOf(r.day)]).join(", ");
       const v = await showChoice("הסרה מימים", `הסימון הוסר מהימים: <b>${names}</b>.<br>למחוק את "${escapeHtml(event.label)}" מהימים האלה?`, [
@@ -2187,6 +2497,7 @@ function updateAuthUI() {
 function updateSystemButtonsState() {
   document.querySelectorAll("#traffic .lamp").forEach(l => { l.disabled = !canEdit(); });
   document.getElementById("btn-manual-bell").disabled = !canEdit();
+  document.getElementById("btn-announce").disabled = !canEdit();
 }
 function handleAuthClick() {
   if (!passwordSet) { if (sessionRole !== "editor") showToast(REMOTE_NO_PW_MSG); return; }

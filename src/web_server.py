@@ -25,10 +25,12 @@ import time
 import logging
 import csv
 import re
+import wave
+import base64
 from datetime import date, datetime, timedelta, time as dtime
 
 import openpyxl
-from flask import Flask, jsonify, request, send_from_directory, send_file, session, has_request_context
+from flask import Flask, g, jsonify, request, send_from_directory, send_file, session, has_request_context
 
 # ============================================================
 # נתיבים
@@ -70,7 +72,7 @@ THEME_PRESETS = {
 }
 
 # גרסת השרת - הממשק (index.html) משווה אליה ומציג אזהרה אם רץ שרת ישן יותר
-SERVER_VERSION = "2026.11.12-1"
+SERVER_VERSION = "2026.11.16-3"
 SERVER_PORT = 8500
 
 app = Flask(__name__, static_folder=STATIC_DIR, static_url_path="")
@@ -141,13 +143,59 @@ DEFAULT_DATA = {
 }
 
 
-DEFAULT_FADE_SECONDS = {"Music": 4.0, "Bell": 2.0, "Exercise": 2.0}  # עקבי עם main.py
+DEFAULT_FADE_SECONDS = {"Music": 4.0, "Bell": 2.0, "Exercise": 2.0, "Voice": 0.0}  # עקבי עם main.py
 
 
 def normalize_type(t):
     t = str(t or "Bell").strip().lower()
     return {"music": "Music", "exercise": "Exercise", "message": "Message", "הודעה": "Message",
-            "מוסיקה": "Music", "תרגיל": "Exercise"}.get(t, "Bell")
+            "מוסיקה": "Music", "תרגיל": "Exercise", "voice": "Voice", "קול": "Voice"}.get(t, "Bell")
+
+
+# ---- אירוע "קול" (הודעה מוקלטת) חד-פעמי: once_date = התאריך היחיד שבו הוא מושמע (המנוע בודק אותו).
+# אחרי שהשעה עברה האירוע עובר אוטומטית ל"לא פעיל" (load_data).
+def next_occurrence_date(day, time_str):
+    """התאריך הקרוב של היום הזה בשבוע, שבו השעה הזו עוד לא עברה."""
+    now = datetime.now()
+    target = (DAY_ORDER.index(day) + 6) % 7           # DAY_ORDER מתחיל בראשון; weekday() מתחיל בשני
+    d = now.date() + timedelta(days=(target - now.weekday()) % 7)
+    if d == now.date() and migrate_time(time_str) <= now.strftime("%H:%M:%S"):
+        d += timedelta(days=7)
+    return d.isoformat()
+
+
+def apply_once(ev, day):
+    """once (מהממשק): True = חד-פעמי, False = קבוע. לא נשלח = לא משנים."""
+    if "once" not in ev:
+        if ev.get("type") != "Voice":
+            ev.pop("once_date", None)
+        return
+    once = bool(ev.pop("once"))
+    if once and ev.get("type") == "Voice":
+        ev["once_date"] = next_occurrence_date(day, ev.get("time", "00:00:00"))
+    else:
+        ev.pop("once_date", None)
+
+
+def expire_once_events(data):
+    """אירוע חד-פעמי שזמנו עבר -> לא פעיל. מחזיר את התיאורים של מה שהשתנה."""
+    now = datetime.now()
+    today, done = now.date().isoformat(), []
+    for day in DAY_ORDER:
+        for ev in data.get("weekly_schedule", {}).get(day, []):
+            od = ev.get("once_date")
+            if not od:
+                continue
+            try:
+                h, m, sec = [int(x) for x in migrate_time(ev.get("time", "00:00:00")).split(":")]
+                end = h * 3600 + m * 60 + sec + int(ev.get("duration_seconds") or 0)
+            except Exception:
+                end = 0
+            if od < today or (od == today and now.hour * 3600 + now.minute * 60 + now.second >= end + 2):
+                ev["enabled"] = False
+                ev.pop("once_date", None)
+                done.append(f"{short_time(ev.get('time'))} · {ev.get('label', '')}")
+    return done
 
 
 # ---- אירוע מסוג "הודעה": בלי צליל, מוצג בלוח (קובייה) או בשורה הרצה מעל הלוח ----
@@ -229,6 +277,14 @@ def load_data():
             save_data(data, log_action=False, action_name="assign_uids")
         except Exception as e:
             logging.error(f"לא ניתן היה לשמור מזהי אירועים: {e}")
+
+    try:
+        done = expire_once_events(data)
+        if done:
+            save_data(data, log_action=True, action_name="once_done",
+                      action_details="אירוע חד-פעמי הושמע ועבר ללא פעיל: " + ", ".join(done))
+    except Exception as e:
+        logging.error(f"לא ניתן היה לעדכן אירוע חד-פעמי: {e}")
 
     # "השבת להיום בלבד" שהתאריך שלו כבר עבר: המנוע ממילא מנגן (הוא בודק את התאריך), אבל הקובץ
     # נשאר "מושבת" - ולכן הממשק (וכל מי שקורא את הקובץ) הציג השבתה בלי סוף. מחזירים לפעולה ושומרים.
@@ -434,10 +490,109 @@ def resolve_item(weekly, it):
     return idx
 
 
+# ============================================================
+# שינוי "רק להיום": האירוע שומר today_only = {"date": היום, "fields": {שדה: ערך}}. המנוע (main.py) והממשק
+# משתמשים בערכים האלה רק בתאריך הזה; למחרת האירוע חוזר לערכים הקבועים, והרשומה נמחקת בשינוי הבא.
+# הדפדפן מקבל את אירועי היום כבר עם הערכים של היום, ועם "_base" = הערכים הקבועים של השדות ששונו.
+# ============================================================
+TODAY_ONLY_FIELDS = ("time", "label", "type", "audio", "volume", "duration_seconds", "loop", "fade_in_s", "fade_out_s",
+                     "shuffle", "msg_body", "msg_display", "msg_size", "msg_color", "msg_bg")
+TODAY_ONLY_PREFIX = "להיום בלבד: "
+TODAY_ONLY_DEFAULTS = {"loop": False, "shuffle": True, "volume": 85}
+
+
+def today_day_key():
+    return date.today().strftime("%A")
+
+
+def today_only_active(ev):
+    """השדות ששונו להיום בלבד (אם השינוי עדיין בתוקף), או {}."""
+    ov = ev.get("today_only")
+    if isinstance(ov, dict) and ov.get("date") == date.today().isoformat() and isinstance(ov.get("fields"), dict):
+        return {k: v for k, v in ov["fields"].items() if k in TODAY_ONLY_FIELDS}
+    return {}
+
+
+def set_today_only(ev, fields):
+    if fields:
+        ev["today_only"] = {"date": date.today().isoformat(), "fields": fields}
+    else:
+        ev.pop("today_only", None)
+
+
+def effective_event(ev):
+    """האירוע כפי שהוא היום (עם השינוי להיום בלבד, אם יש)."""
+    out = copy.deepcopy(ev)
+    out.update(today_only_active(ev))
+    return out
+
+
+def comparable_event(ev):
+    out = copy.deepcopy(ev)
+    out["time"] = migrate_time(out.get("time", "00:00:00"))
+    migrate_fades(out)
+    return out
+
+
+def purge_stale_today_only(data):
+    for day in DAY_ORDER:
+        for ev in data.get("weekly_schedule", {}).get(day, []):
+            if "today_only" in ev and not (day == today_day_key() and today_only_active(ev)):
+                ev.pop("today_only", None)
+            ev.pop("_base", None)
+
+
+def apply_today_scope(ev, incoming):
+    """שינוי "רק להיום": הערכים הקבועים לא משתנים; מה ששונה מהם נשמר לתאריך של היום."""
+    base = comparable_event(ev)
+    fields = today_only_active(ev)
+    for k in TODAY_ONLY_FIELDS:
+        if k in incoming:
+            if incoming[k] != base.get(k, TODAY_ONLY_DEFAULTS.get(k)):
+                fields[k] = incoming[k]
+            else:
+                fields.pop(k, None)
+    set_today_only(ev, fields)
+
+
+def keep_today_only_on_permanent(old_ev, new_ev, explicit=None):
+    """שינוי קבוע באירוע שיש לו גם שינוי להיום: שדה שהמשתמש לא נגע בו (הגיע עם הערך של היום) נשאר
+    עם הערך הקבוע שלו וממשיך להיות "להיום בלבד"; שדה שהמשתמש שינה - נהיה קבוע, והשינוי להיום שלו מתבטל.
+    explicit: רשימת השדות שנשלחו במפורש (עדכון מהיר) - אלה תמיד נחשבים שינוי של המשתמש."""
+    active = today_only_active(old_ev)
+    keep = {}
+    for k, v in active.items():
+        if explicit is not None:
+            if k not in explicit:
+                keep[k] = v
+        elif k in new_ev and new_ev[k] == v:
+            new_ev[k] = old_ev.get(k)
+            if new_ev[k] is None:
+                new_ev.pop(k, None)
+            keep[k] = v
+    new_ev.pop("_base", None)
+    set_today_only(new_ev, keep)
+
+
 def public_data(data):
-    """עותק של הנתונים לשליחה לדפדפן - בלי ה-hash של סיסמת העריכה."""
+    """עותק של הנתונים לשליחה לדפדפן - בלי ה-hash של סיסמת העריכה, ועם אירועי היום כפי שהם היום."""
     safe = json.loads(json.dumps(data))
     safe.get("permissions", {}).pop("edit_password_hash", None)
+    try:
+        today = today_day_key()
+        for day in DAY_ORDER:
+            events = safe.get("weekly_schedule", {}).get(day, [])
+            for ev in events:
+                active = today_only_active(ev) if day == today else {}
+                if active:
+                    ev["_base"] = {k: ev.get(k) for k in active}
+                    ev.update(active)
+                else:
+                    ev.pop("today_only", None)
+            if day == today:
+                events.sort(key=lambda x: x.get("time", ""))
+    except Exception as e:
+        logging.error(f"שגיאה בהצגת שינוי 'רק להיום': {e}")
     return safe
 
 
@@ -448,7 +603,7 @@ ACTION_TITLES = {
     "duplicate_day": "שכפול יום", "replace_audio_all": "החלפת קובץ שמע", "system_status": "מצב מערכת",
     "update_settings": "עדכון הגדרות", "import_excel": "ייבוא Excel", "schedule_save": "שמירת לוח",
     "schedule_load": "טעינת לוח", "undo": "ביטול פעולה", "redo": "החזרת פעולה", "bulk_edit": "שינוי גורף",
-    "special_dates": "ימים ללא שמע", "login": "התחברות",
+    "special_dates": "ימים ללא שמע", "login": "התחברות", "announce": "כריזה", "once_done": "אירוע חד-פעמי", "recording": "הקלטה",
     "view_link_rotate": "החלפת קישור צפייה", "user_import": "ייבוא מורשים", "user_add": "הוספת מורשה", "user_update": "עדכון מורשה", "user_delete": "מחיקת מורשה", "license_activate": "הפעלת רישיון",
 }
 FIELD_NAMES = {"label": "תיאור", "type": "סוג", "duration_seconds": "משך", "loop": "השמעה חוזרת",
@@ -503,6 +658,7 @@ def mutate(action_name, details, mutator_fn):
     """עוטף כל שינוי: שומר snapshot לפני, מפעיל את השינוי, שומר + רושם ללוג + דוחף להיסטוריית Undo."""
     data = load_data()
     pre_snapshot = json.loads(json.dumps(data))
+    purge_stale_today_only(data)        # שינויים "רק להיום" מימים קודמים כבר לא בתוקף - מנקים
     result = mutator_fn(data)
     if callable(details):          # תיאור שמחושב אחרי השינוי (למשל "הנמכת עוצמה 85%→60%")
         details = details()
@@ -609,6 +765,8 @@ def current_user():
 def actor_name():
     if not has_request_context():
         return "מערכת"
+    if getattr(g, "remote_actor", None):      # פעולה שהגיעה מהאפליקציה דרך מרכז הבקרה (api_remote_execute)
+        return g.remote_actor
     u = current_user()
     if u:
         return u["name"]
@@ -1372,14 +1530,20 @@ def api_add_event():
     sanitize_message_fields(event)
     event.pop("uid", None)
 
+    event.pop("_base", None)
+    event.pop("today_only", None)
+
     def do(data):
         for d in days:
             ev = copy.deepcopy(event)
             ev["uid"] = uuid.uuid4().hex[:12]
+            apply_once(ev, d)
             data["weekly_schedule"][d].append(ev)
             data["weekly_schedule"][d].sort(key=lambda x: x["time"])
 
     kind = "הוספת הודעה" if event.get("type") == "Message" else "הוספת אירוע"
+    if event.get("type") == "Voice":
+        kind = "הוספת אירוע קול חד-פעמי" if event.get("once") else "הוספת אירוע קול"
     data = mutate("add_event", f"{kind}, {event_ref(days, event)}", do)
     return jsonify(data)
 
@@ -1402,9 +1566,14 @@ def api_update_event():
     event["type"] = normalize_type(event.get("type"))
     migrate_fades(event)
     sanitize_message_fields(event)
-    also = [it for it in (body.get("also") or []) if it.get("day") in DAY_ORDER and it.get("day") != day]
-    remove = [it for it in (body.get("remove") or []) if it.get("day") in DAY_ORDER and it.get("day") != day]
-    add_days = [d for d in DAY_ORDER if d in (body.get("add_days") or []) and d != day]
+    event.pop("_base", None)
+    event.pop("today_only", None)
+    today_scope = body.get("scope") == "today"
+    if today_scope and day != today_day_key():
+        return jsonify({"error": "שינוי להיום בלבד אפשרי רק באירועים של היום"}), 400
+    also = [] if today_scope else [it for it in (body.get("also") or []) if it.get("day") in DAY_ORDER and it.get("day") != day]
+    remove = [] if today_scope else [it for it in (body.get("remove") or []) if it.get("day") in DAY_ORDER and it.get("day") != day]
+    add_days = [] if today_scope else [d for d in DAY_ORDER if d in (body.get("add_days") or []) and d != day]
 
     before = {}
 
@@ -1413,19 +1582,32 @@ def api_update_event():
         index = resolve_item(weekly, {"day": day, "index": body.get("index"), "uid": body.get("uid")})
         for it in also + remove:
             it["index"] = resolve_item(weekly, it)
-        before["ev"] = copy.deepcopy(weekly[day][index])
-        event["uid"] = before["ev"].get("uid") or uuid.uuid4().hex[:12]     # המזהה של אירוע לא משתנה בעריכה
+        stored = weekly[day][index]
+        before["ev"] = effective_event(stored)
+        if today_scope:
+            event.pop("once", None)
+            apply_today_scope(stored, event)
+            before["after"] = effective_event(stored)
+            return
+        event["uid"] = stored.get("uid") or uuid.uuid4().hex[:12]     # המזהה של אירוע לא משתנה בעריכה
+        keep_today_only_on_permanent(stored, event)
+        twin_event = copy.deepcopy(event)        # לימים אחרים: הערכים הקבועים, בלי השינוי "להיום בלבד"
+        twin_event.pop("today_only", None)
+        apply_once(event, day)
         weekly[day][index] = event
+        before["after"] = effective_event(event)
         for it in also:
             twin = weekly[it["day"]][it["index"]]
-            ev = copy.deepcopy(event)
+            ev = copy.deepcopy(twin_event)
+            apply_once(ev, it["day"])
             ev["uid"] = twin.get("uid") or uuid.uuid4().hex[:12]
             ev.pop("skip_date", None)          # השבתה חד-פעמית שייכת לתאריך של כל יום בנפרד
             if twin.get("skip_date") and ev.get("enabled", True):
                 ev["skip_date"] = twin["skip_date"]
             weekly[it["day"]][it["index"]] = ev
         for d in add_days:
-            ev = copy.deepcopy(event)
+            ev = copy.deepcopy(twin_event)
+            apply_once(ev, d)
             ev["uid"] = uuid.uuid4().hex[:12]
             ev.pop("skip_date", None)
             weekly[d].append(ev)
@@ -1437,8 +1619,8 @@ def api_update_event():
     touched = [day] + [it["day"] for it in also]
 
     def details():
-        changes = describe_changes(before.get("ev", {}), event) or ["עריכת אירוע"]
-        text = f"{', '.join(changes)}, {event_ref(touched, event)}"
+        changes = describe_changes(before.get("ev", {}), before.get("after", event)) or ["עריכת אירוע"]
+        text = f"{TODAY_ONLY_PREFIX if today_scope else ''}{', '.join(changes)}, {event_ref(touched, before.get('ev') or event)}"
         if add_days:
             text += f" · נוסף ל: {', '.join(DAY_HEB[d] for d in DAY_ORDER if d in add_days)}"
         if remove:
@@ -1467,9 +1649,13 @@ def api_quick_update_event():
     def do(data):
         events = data["weekly_schedule"].get(day, [])
         index = resolve_item(data["weekly_schedule"], {"day": day, "index": body.get("index"), "uid": body.get("uid")})
-        old = copy.deepcopy(events[index])
-        apply_quick_fields(events[index], fields)
-        desc["text"] = f"{', '.join(describe_changes(old, events[index]) or ['עדכון'])}, {event_ref([day], old)}"
+        old = effective_event(events[index])
+        today_scope = body.get("scope") == "today"
+        if today_scope and day != today_day_key():
+            raise ValueError("שינוי להיום בלבד אפשרי רק באירועים של היום")
+        apply_quick_fields(events[index], fields, today_scope)
+        changes = describe_changes(old, effective_event(events[index])) or ["ביטול השינוי להיום" if "today_only" in fields else "עדכון"]
+        desc["text"] = f"{TODAY_ONLY_PREFIX if today_scope else ''}{', '.join(changes)}, {event_ref([day], old)}"
         events.sort(key=lambda x: x["time"])
         data["weekly_schedule"][day] = events
 
@@ -1477,24 +1663,35 @@ def api_quick_update_event():
         data = mutate("quick_edit_event", lambda: desc.get("text", ""), do)
     except IndexError:
         return jsonify({"error": "אינדקס לא תקין"}), 404
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
     return jsonify(data)
 
 
-def apply_quick_fields(ev, fields):
+def apply_quick_fields(ev, fields, today_scope=False):
+    if "today_only" in fields and not fields["today_only"]:
+        ev.pop("today_only", None)             # ביטול השינוי להיום - חזרה לערכים הקבועים
+    values = {}
+    if "volume" in fields:
+        values["volume"] = max(0, min(100, int(fields["volume"])))
+    if "time" in fields:
+        values["time"] = migrate_time(fields["time"])
+    if "audio" in fields:
+        values["audio"] = str(fields["audio"])
+    if today_scope:
+        apply_today_scope(ev, values)
+    elif values:
+        keep = {k: v for k, v in today_only_active(ev).items() if k not in values}
+        ev.update(values)
+        set_today_only(ev, keep)
     if "enabled" in fields:
         ev["enabled"] = bool(fields["enabled"])
-    if "volume" in fields:
-        ev["volume"] = max(0, min(100, int(fields["volume"])))
-    if "time" in fields:
-        ev["time"] = migrate_time(fields["time"])
     if "skip_date" in fields:
         # השבתה חד-פעמית (להיום / להופעה הקרובה בלבד). None = ביטול ההשבתה החד-פעמית.
         if fields["skip_date"]:
             ev["skip_date"] = str(fields["skip_date"])
         else:
             ev.pop("skip_date", None)
-    if "audio" in fields:
-        ev["audio"] = str(fields["audio"])
 
 
 @app.route("/api/events/quick", methods=["PATCH"])
@@ -1521,9 +1718,9 @@ def api_quick_update_many():
         groups = {}      # אותו שינוי בכמה ימים -> שורה אחת
         for it in items:
             ev = data["weekly_schedule"][it["day"]][it["index"]]
-            old = copy.deepcopy(ev)
+            old = effective_event(ev)
             apply_quick_fields(ev, it["fields"])
-            key = ", ".join(describe_changes(old, ev) or ["עדכון"])
+            key = ", ".join(describe_changes(old, effective_event(ev)) or ["עדכון"])
             groups.setdefault(key, []).append(it["day"])
         desc["text"] = " | ".join(f"{k}, {event_ref(ds, first)}" for k, ds in groups.items())
         for d in {it["day"] for it in items}:
@@ -1686,7 +1883,7 @@ def api_bulk_update():
         what.append("קובץ שמע " + (os.path.basename(fields["audio"].replace("\\", "/").rstrip("/")) or fields["audio"]))
     if "fade_in_s" in fields or "fade_out_s" in fields:
         what.append("Fade")
-    type_names = {"Bell": "הצלצולים", "Music": "המוסיקה", "Exercise": "התרגילים"}
+    type_names = {"Bell": "הצלצולים", "Music": "המוסיקה", "Exercise": "התרגילים", "Voice": "אירועי הקול"}
     who = {"all": "כל האירועים", "type": "כל " + type_names.get(normalize_type(value), str(value)),
            "audio": f"כל האירועים עם '{os.path.basename(str(value).replace(chr(92), '/').rstrip('/'))}'"}[scope]
     where = "" if len(days) == 7 else " בימים " + ", ".join(DAY_HEB[d] for d in days)
@@ -1796,10 +1993,10 @@ def engine_running():
         return False
 
 
-def test_sound_playing():
+def test_sound_playing(key="playing"):
     try:
         with open(TEST_STATE_FILE, "r", encoding="utf-8") as f:
-            return bool(json.load(f).get("playing"))
+            return bool(json.load(f).get(key))
     except Exception:
         return False
 
@@ -1848,6 +2045,217 @@ def api_test_sound():
     write_test_request({"action": "play", "audio": audio, "volume": volume, "ts": datetime.now().timestamp()})
     logging.info(f"בקשת בדיקת צליל: {audio} (עוצמה {volume}%)")
     return jsonify({"ok": True, "audio": audio})
+
+
+# ============================================================
+# כריזה: הודעה שמוקלטת מהמיקרופון (בדפדפן) ומושמעת מיד ברמקולים ע"י מנוע ההשמעה, בעדיפות העליונה.
+# שני מקורות: חלון הניהול במחשב הצלצולים (POST /api/announce), והאפליקציה דרך מרכז הבקרה (api_remote_execute).
+# המבנה מוכן לשידור חי בעתיד: לכל כריזה יש "source" ("clip" = הקלטה; "live" = שידור חי, כשיהיה שרת מתאים),
+# וכל המקורות עוברים דרך start_announcement() ואותה בקשה למנוע - כך שחוקי העדיפות וההרשאות נשארים במקום אחד.
+# ============================================================
+ANNOUNCE_DIR = os.path.join(LOGS_DIR, "announce")
+ANNOUNCE_MAX_SECONDS = 30
+ANNOUNCE_MIN_SECONDS = 0.5
+ANNOUNCE_MAX_BYTES = 3 * 1024 * 1024
+ANNOUNCE_DEFAULT_VOLUME = 90
+ANNOUNCE_KEEP_SECONDS = 3600          # ההקלטות נמחקות מהמחשב אחרי שעה
+ANNOUNCE_SOURCES = ("clip",)          # בעתיד: "live"
+
+
+def wav_seconds(raw):
+    """בודק שזה קובץ WAV תקין (PCM 16 ביט) ומחזיר את אורכו בשניות. None = לא תקין."""
+    try:
+        with wave.open(io.BytesIO(raw), "rb") as w:
+            if w.getsampwidth() != 2 or w.getnchannels() not in (1, 2) or not 8000 <= w.getframerate() <= 48000:
+                return None
+            return w.getnframes() / float(w.getframerate())
+    except Exception:
+        return None
+
+
+def clean_old_announcements():
+    try:
+        limit = time.time() - ANNOUNCE_KEEP_SECONDS
+        for name in os.listdir(ANNOUNCE_DIR):
+            path = os.path.join(ANNOUNCE_DIR, name)
+            if name.endswith(".wav") and os.path.getmtime(path) < limit:
+                os.remove(path)
+    except OSError:
+        pass
+
+
+def start_announcement(raw, source="clip"):
+    """מקבל הקלטה, בודק, ומבקש מהמנוע להשמיע. מחזיר (תשובה, קוד HTTP). השם שנרשם בלוג: actor_name()."""
+    if source not in ANNOUNCE_SOURCES:
+        return {"error": "סוג הכריזה הזה עדיין לא נתמך"}, 400
+    if not raw or len(raw) > ANNOUNCE_MAX_BYTES:
+        return {"error": "ההקלטה ריקה או ארוכה מדי"}, 400
+    seconds = wav_seconds(raw)
+    if seconds is None:
+        return {"error": "ההקלטה לא תקינה"}, 400
+    if seconds < ANNOUNCE_MIN_SECONDS:
+        return {"error": "ההקלטה קצרה מדי"}, 400
+    if seconds > ANNOUNCE_MAX_SECONDS + 2:
+        return {"error": f"כריזה מוגבלת ל-{ANNOUNCE_MAX_SECONDS} שניות"}, 400
+    if not engine_running():
+        return {"error": "מנוע ההשמעה לא פועל - אין מי שישמיע את הכריזה."}, 409
+    if license_state_public().get("blocked"):
+        return {"error": "הרישיון לא בתוקף - המערכת לא משמיעה צלילים."}, 409
+    os.makedirs(ANNOUNCE_DIR, exist_ok=True)
+    clean_old_announcements()
+    path = os.path.join(ANNOUNCE_DIR, "announce_%s_%s.wav" % (datetime.now().strftime("%Y%m%d_%H%M%S"), uuid.uuid4().hex[:6]))
+    with open(path, "wb") as f:
+        f.write(raw)
+    who = actor_name()
+    # גם כשהמערכת מושבתת: כריזה היא פעולה יזומה, כמו צלצול ידני
+    write_test_request({"action": "announce", "source": source, "audio": path, "volume": ANNOUNCE_DEFAULT_VOLUME,
+                        "by": who, "ts": datetime.now().timestamp()})
+    append_action_log("announce", f"כריזה ({seconds:.0f} שניות)")
+    logging.info(f"בקשת כריזה: {seconds:.1f} שניות, מאת: {who}")
+    return {"ok": True, "seconds": round(seconds, 1)}, 200
+
+
+def stop_announcement():
+    write_test_request({"action": "stop_announce", "ts": datetime.now().timestamp()})
+    logging.info("בקשת עצירת כריזה")
+    return {"ok": True, "stopped": True}, 200
+
+
+# ============================================================
+# הקלטות שמורות (לאירוע מסוג "קול"): מוקלטות בחלון האירוע ונשמרות בתיקייה audio/Recordings כקובצי WAV,
+# כך שאפשר לבחור הקלטה קיימת שוב. באירוע נשמר הנתיב היחסי ("Recordings/שם.wav").
+# ============================================================
+RECORDINGS_SUBDIR = "Recordings"
+RECORDINGS_DIR = os.path.join(AUDIO_DIR, RECORDINGS_SUBDIR)
+RECORDING_MAX_SECONDS = 120
+RECORDING_MAX_BYTES = 6 * 1024 * 1024
+_BAD_FILENAME_CHARS = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+
+
+def list_recordings():
+    out = []
+    try:
+        for name in os.listdir(RECORDINGS_DIR):
+            path = os.path.join(RECORDINGS_DIR, name)
+            if not name.lower().endswith(".wav") or not os.path.isfile(path):
+                continue
+            try:
+                with wave.open(path, "rb") as w:
+                    seconds = w.getnframes() / float(w.getframerate())
+            except Exception:
+                seconds = 0
+            out.append({"name": name[:-4], "value": RECORDINGS_SUBDIR + "/" + name, "seconds": round(seconds, 1),
+                        "modified": datetime.fromtimestamp(os.path.getmtime(path)).isoformat(timespec="seconds")})
+    except OSError:
+        pass
+    out.sort(key=lambda r: r["modified"], reverse=True)
+    return out
+
+
+@app.route("/api/recordings", methods=["GET"])
+def api_recordings():
+    return jsonify({"recordings": list_recordings(), "max_seconds": RECORDING_MAX_SECONDS})
+
+
+@app.route("/api/recordings", methods=["POST"])
+def api_save_recording():
+    """שמירת הקלטה מהמיקרופון. גוף הבקשה: קובץ WAV. name (בכתובת): שם להקלטה (לא חובה)."""
+    guard = require_editor()
+    if guard:
+        return guard
+    if (request.content_length or 0) > RECORDING_MAX_BYTES:
+        return jsonify({"error": "ההקלטה ארוכה מדי"}), 413
+    raw = request.get_data(cache=False)
+    seconds = wav_seconds(raw) if raw else None
+    if seconds is None or seconds < ANNOUNCE_MIN_SECONDS:
+        return jsonify({"error": "ההקלטה לא תקינה או קצרה מדי"}), 400
+    if seconds > RECORDING_MAX_SECONDS + 2:
+        return jsonify({"error": f"הקלטה מוגבלת ל-{RECORDING_MAX_SECONDS} שניות"}), 400
+    base = _BAD_FILENAME_CHARS.sub(" ", str(request.args.get("name") or "")).strip(" .")[:50]
+    base = (base + " " if base else "הקלטה ") + datetime.now().strftime("%d-%m-%Y %H-%M-%S")
+    os.makedirs(RECORDINGS_DIR, exist_ok=True)
+    name, n = base + ".wav", 1
+    while os.path.exists(os.path.join(RECORDINGS_DIR, name)):
+        n += 1
+        name = f"{base} ({n}).wav"
+    with open(os.path.join(RECORDINGS_DIR, name), "wb") as f:
+        f.write(raw)
+    append_action_log("recording", f"הקלטה חדשה נשמרה: {name} ({seconds:.0f} שניות)")
+    return jsonify({"ok": True, "name": name[:-4], "value": RECORDINGS_SUBDIR + "/" + name, "seconds": round(seconds, 1)})
+
+
+@app.route("/api/announce", methods=["GET"])
+def api_announce_info():
+    running = engine_running()
+    return jsonify({"engine_running": running, "announcing": running and test_sound_playing("announcing"),
+                    "max_seconds": ANNOUNCE_MAX_SECONDS, "sources": list(ANNOUNCE_SOURCES)})
+
+
+@app.route("/api/announce", methods=["POST"])
+def api_announce():
+    """גוף הבקשה: קובץ WAV (audio/wav). או JSON {"action": "stop"} לעצירת כריזה שמתנגנת."""
+    guard = require_editor()
+    if guard:
+        return guard
+    if request.is_json:
+        if (request.get_json(silent=True) or {}).get("action") == "stop":
+            resp, code = stop_announcement()
+            return jsonify(resp), code
+        return jsonify({"error": "בקשה לא תקינה"}), 400
+    if (request.content_length or 0) > ANNOUNCE_MAX_BYTES:
+        return jsonify({"error": "ההקלטה ארוכה מדי"}), 413
+    resp, code = start_announcement(request.get_data(cache=False))
+    return jsonify(resp), code
+
+
+# ============================================================
+# פעולות מהאפליקציה (דרך מרכז הבקרה): cloud_reporter.py אוסף את הבקשה מהאתר ומעביר אותה לכאן.
+# מתקבל רק מהמחשב עצמו ועם מפתח מקומי (נגזר מ-session_secret.key), ובודקים שוב שהמורשה עדיין מורשה:
+# קיים, פעיל, בתוך המכסה, ובאותה גרסה (pw_ver) שהאתר מכיר - כך שהשבתה או מחיקה כאן חוסמות מיד גם את האפליקציה.
+# ============================================================
+def remote_execute_key():
+    return hmac.new(str(app.secret_key).encode("utf-8"), b"etratzon-remote-execute", hashlib.sha256).hexdigest()
+
+
+def remote_editor(info):
+    info = info if isinstance(info, dict) else {}
+    users = load_users()
+    u = next((x for x in users if x["id"] == str(info.get("id") or "")), None)
+    if not u or not u.get("active", True) or not u.get("email"):
+        return None
+    if u["id"] not in allowed_user_ids(users) or str(u.get("pw_ver", 1)) != str(info.get("v", 1)):
+        return None
+    return u
+
+
+def _remote_announce(body):
+    try:
+        raw = base64.b64decode(body.get("audio_b64") or "", validate=True)
+    except Exception:
+        return {"error": "ההקלטה לא תקינה"}, 400
+    return start_announcement(raw, source=str(body.get("source") or "clip"))
+
+
+REMOTE_ACTIONS = {
+    "announce": _remote_announce,
+    "announce_stop": lambda body: stop_announcement(),
+}
+
+
+@app.route("/api/remote/execute", methods=["POST"])
+def api_remote_execute():
+    if not request_is_local() or not hmac.compare_digest(request.headers.get("X-Remote-Key", ""), remote_execute_key()):
+        return jsonify({"error": "לא מורשה"}), 403
+    body = request.get_json(force=True, silent=True) or {}
+    user = remote_editor(body.get("editor"))
+    if not user:
+        return jsonify({"error": "המורשה כבר לא רשום כמורשה עריכה פעיל במחשב בית הספר"}), 403
+    handler = REMOTE_ACTIONS.get(str(body.get("action") or ""))
+    if not handler:
+        return jsonify({"error": "הפעולה לא נתמכת בגרסה שמותקנת במחשב בית הספר"}), 400
+    g.remote_actor = "%s (מהאפליקציה)" % user["name"]
+    resp, code = handler(body)
+    return jsonify(resp), code
 
 
 @app.route("/api/audio/replace", methods=["POST"])

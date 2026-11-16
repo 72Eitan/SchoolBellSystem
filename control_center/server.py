@@ -31,6 +31,7 @@ import secrets
 import sqlite3
 import sys
 import threading
+import wave
 import zipfile
 from datetime import datetime, timedelta, timezone
 
@@ -39,7 +40,7 @@ from flask import Flask, g, send_file, has_request_context, jsonify, request, se
 import ed25519_pure as ed
 from werkzeug.security import check_password_hash, generate_password_hash
 
-APP_VERSION = "2026.11.12-cc4"
+APP_VERSION = "2026.11.16-cc7"
 PORT = 8600
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -162,6 +163,22 @@ CREATE TABLE IF NOT EXISTS app_codes (
     used INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS app_commands (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    customer_id INTEGER NOT NULL,
+    editor_id TEXT NOT NULL,
+    editor_name TEXT NOT NULL,
+    editor_v INTEGER NOT NULL DEFAULT 1,
+    action TEXT NOT NULL,
+    params_json TEXT NOT NULL DEFAULT '{}',
+    payload BLOB,
+    status TEXT NOT NULL DEFAULT 'pending',
+    result TEXT,
+    created_at TEXT NOT NULL,
+    taken_at TEXT,
+    done_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_app_commands ON app_commands(customer_id, status);
 CREATE TABLE IF NOT EXISTS heartbeats (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     customer_id INTEGER NOT NULL REFERENCES customers(id),
@@ -254,6 +271,8 @@ def init_db():
     bcols = {r["name"] for r in conn.execute("PRAGMA table_info(boards)")}
     if "editors_json" not in bcols:
         conn.execute("ALTER TABLE boards ADD COLUMN editors_json TEXT NOT NULL DEFAULT '[]'")
+    if "app_active_at" not in bcols:
+        conn.execute("ALTER TABLE boards ADD COLUMN app_active_at TEXT")
     if "max_editors" not in cols:
         conn.execute("ALTER TABLE customers ADD COLUMN max_editors INTEGER DEFAULT %d" % DEFAULT_MAX_EDITORS)
     # ניסיון בלי תאריך סיום = 30 יום מיום היצירה (כך זה גם מוצג בדשבורד)
@@ -1538,7 +1557,161 @@ def api_app_me(token):
     if not row:
         return api_error("לא נמצא", 404)
     ed = app_editor(conn, row)
-    return jsonify({"ok": True, "editor": {"name": ed["name"], "role": ed["role"]} if ed else None})
+    if ed:
+        _touch_app_active(conn, row)
+    return jsonify({"ok": True, "editor": {"name": ed["name"], "role": ed["role"]} if ed else None,
+                    "actions": sorted(APP_ACTIONS) if ed else [], "announce_max_seconds": ANNOUNCE_MAX_SECONDS})
+
+
+# ------------------------------------------------------------------ פעולות מהאפליקציה (תור פקודות)
+# מורשה מחובר שולח פקודה -> נשמרת כאן -> מחשב הצלצולים אוסף אותה (api_agent_commands), מבצע דרך השרת המקומי שלו
+# (שבודק שוב שהמורשה עדיין מורשה, רושם בלוג בשמו) ומחזיר תוצאה. אף אחד מבחוץ לא ניגש למחשב בבית הספר.
+# פקודה שלא נאספה תוך CMD_TTL_SECONDS מתבטלת - כדי שכריזה או צלצול לא יושמעו באיחור.
+# כריזה: "clip" = הקלטה שנשלחת כקובץ. בעתיד "live" (שידור חי) ידרוש שרת עם חיבור רציף; הפקודה, ההרשאות והלוג יישארו כאן.
+APP_ACTIONS = {"announce", "announce_stop"}
+CMD_TTL_SECONDS = 90
+CMD_MAX_PER_10MIN = 20
+CMD_PC_OFFLINE_SECONDS = 150
+CMD_KEEP_DAYS = 30
+APP_FAST_MINUTES = 10                 # כמה זמן אחרי פעילות של מורשה באפליקציה המחשב בודק פקודות בקצב מהיר
+ANNOUNCE_MAX_SECONDS = 30
+ANNOUNCE_MAX_BYTES = 3 * 1024 * 1024
+CMD_STATUS_TEXT = {"pending": "נשלח, ממתין למחשב בבית הספר", "taken": "התקבל במחשב, מבצע", "done": "בוצע",
+                   "failed": "נכשל", "expired": "לא בוצע: המחשב בבית הספר לא אסף את הבקשה בזמן"}
+
+
+def _touch_app_active(conn, row):
+    last = parse_iso(row["app_active_at"]) if "app_active_at" in row.keys() else None
+    if not last or (utcnow() - last).total_seconds() > 60:
+        with _db_lock:
+            conn.execute("UPDATE boards SET app_active_at=? WHERE customer_id=?", (iso(utcnow()), row["customer_id"]))
+            conn.commit()
+
+
+def _expire_commands(conn, customer_id):
+    conn.execute("UPDATE app_commands SET status='expired', payload=NULL, done_at=? WHERE customer_id=? AND status='pending' "
+                 "AND created_at<?", (iso(utcnow()), customer_id, iso(utcnow() - timedelta(seconds=CMD_TTL_SECONDS))))
+
+
+def queue_command(conn, row, ed, action, params=None, payload=None):
+    """מחזיר (מזהה פקודה, None) או (None, תשובת שגיאה)."""
+    last_seen = parse_iso(row["last_seen"])
+    if not last_seen or (utcnow() - last_seen).total_seconds() > CMD_PC_OFFLINE_SECONDS:
+        return None, api_error("המחשב בבית הספר לא מחובר כרגע לאינטרנט, ולכן אי אפשר לבצע את הפעולה מרחוק.", 409)
+    recent = conn.execute("SELECT COUNT(*) n FROM app_commands WHERE customer_id=? AND editor_id=? AND created_at>=?",
+                          (row["customer_id"], ed["id"], iso(utcnow() - timedelta(minutes=10)))).fetchone()["n"]
+    if recent >= CMD_MAX_PER_10MIN:
+        return None, api_error("נשלחו יותר מדי פעולות בזמן קצר. נסו שוב בעוד כמה דקות.", 429)
+    with _db_lock:
+        cur = conn.execute(
+            "INSERT INTO app_commands(customer_id, editor_id, editor_name, editor_v, action, params_json, payload, created_at) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            (row["customer_id"], ed["id"], ed["name"], int(ed.get("v", 1)), action,
+             json.dumps(params or {}, ensure_ascii=False), payload, iso(utcnow())))
+        conn.execute("UPDATE boards SET app_active_at=? WHERE customer_id=?", (iso(utcnow()), row["customer_id"]))
+        audit(conn, "app_command", "%s: %s" % (ed["name"], {"announce": "כריזה", "announce_stop": "עצירת כריזה"}.get(action, action)),
+              row["customer_id"], username=ed["name"])
+        conn.commit()
+    return cur.lastrowid, None
+
+
+def _wav_seconds(raw):
+    try:
+        with wave.open(io.BytesIO(raw), "rb") as w:
+            if w.getsampwidth() != 2 or w.getnchannels() not in (1, 2) or not 8000 <= w.getframerate() <= 48000:
+                return None
+            return w.getnframes() / float(w.getframerate())
+    except Exception:
+        return None
+
+
+@app.route("/api/app/<token>/announce", methods=["POST"])
+def api_app_announce(token):
+    """כריזה מהאפליקציה. גוף הבקשה: קובץ WAV (הקלטה). או JSON {"action": "stop"}."""
+    conn, row = _board_by_token(token)
+    if not row:
+        return api_error("לא נמצא", 404)
+    ed = app_editor(conn, row)
+    if not ed:
+        return api_error("יש להתחבר כמורשה עריכה", 401)
+    if request.is_json:
+        if (request.get_json(silent=True) or {}).get("action") != "stop":
+            return api_error("בקשה לא תקינה")
+        cid, err = queue_command(conn, row, ed, "announce_stop")
+        return err or jsonify({"ok": True, "id": cid})
+    raw = request.get_data(cache=False)
+    if not raw or len(raw) > ANNOUNCE_MAX_BYTES:
+        return api_error("ההקלטה ריקה או ארוכה מדי", 413)
+    seconds = _wav_seconds(raw)
+    if seconds is None or seconds < 0.5:
+        return api_error("ההקלטה לא תקינה או קצרה מדי")
+    if seconds > ANNOUNCE_MAX_SECONDS + 2:
+        return api_error("כריזה מוגבלת ל-%d שניות" % ANNOUNCE_MAX_SECONDS)
+    cid, err = queue_command(conn, row, ed, "announce", {"source": "clip", "seconds": round(seconds, 1)}, payload=sqlite3.Binary(raw))
+    return err or jsonify({"ok": True, "id": cid, "seconds": round(seconds, 1)})
+
+
+@app.route("/api/app/<token>/command/<int:cmd_id>")
+def api_app_command_status(token, cmd_id):
+    conn, row = _board_by_token(token)
+    if not row:
+        return api_error("לא נמצא", 404)
+    ed = app_editor(conn, row)
+    if not ed:
+        return api_error("יש להתחבר כמורשה עריכה", 401)
+    with _db_lock:
+        _expire_commands(conn, row["customer_id"])
+        conn.commit()
+    c = conn.execute("SELECT status, result FROM app_commands WHERE id=? AND customer_id=? AND editor_id=?",
+                     (cmd_id, row["customer_id"], ed["id"])).fetchone()
+    if not c:
+        return api_error("לא נמצא", 404)
+    return jsonify({"ok": True, "status": c["status"], "final": c["status"] in ("done", "failed", "expired"),
+                    "message": c["result"] or CMD_STATUS_TEXT.get(c["status"], c["status"])})
+
+
+@app.route("/api/agent/commands", methods=["POST"])
+def api_agent_commands():
+    """מחשב הצלצולים: מדווח תוצאות (results: [{id, ok, message}]) ומקבל פקודות חדשות. fast: לבדוק שוב בקצב מהיר."""
+    c, body = agent_customer()
+    if not c:
+        return api_error("קוד לקוח או מפתח שגויים", 401)
+    conn = db()
+    out = []
+    results = [r for r in (body.get("results") or []) if isinstance(r, dict)][:50]
+    brow = conn.execute("SELECT app_active_at FROM boards WHERE customer_id=?", (c["id"],)).fetchone()
+    active = parse_iso(brow["app_active_at"]) if brow else None
+    fast = bool(active and (utcnow() - active).total_seconds() < APP_FAST_MINUTES * 60)
+    has_pending = conn.execute("SELECT 1 FROM app_commands WHERE customer_id=? AND status='pending' LIMIT 1", (c["id"],)).fetchone()
+    if results or has_pending:
+        with _db_lock:
+            for r in results:
+                conn.execute("UPDATE app_commands SET status=?, result=?, done_at=?, payload=NULL WHERE id=? AND customer_id=? AND status='taken'",
+                             ("done" if r.get("ok") else "failed", str(r.get("message") or "")[:300] or None, iso(utcnow()),
+                              r.get("id"), c["id"]))
+            _expire_commands(conn, c["id"])
+            rows = conn.execute("SELECT id, action, params_json, editor_id, editor_name, editor_v, payload IS NOT NULL AS has_payload "
+                                "FROM app_commands WHERE customer_id=? AND status='pending' ORDER BY id LIMIT 10", (c["id"],)).fetchall()
+            for r in rows:
+                conn.execute("UPDATE app_commands SET status='taken', taken_at=? WHERE id=?", (iso(utcnow()), r["id"]))
+                out.append({"id": r["id"], "action": r["action"], "params": json.loads(r["params_json"] or "{}"),
+                            "editor": {"id": r["editor_id"], "name": r["editor_name"], "v": r["editor_v"]},
+                            "has_payload": bool(r["has_payload"])})
+            if random.random() < 0.05:
+                conn.execute("DELETE FROM app_commands WHERE created_at<?", (iso(utcnow() - timedelta(days=CMD_KEEP_DAYS)),))
+            conn.commit()
+    return jsonify({"ok": True, "commands": out, "fast": fast})
+
+
+@app.route("/api/agent/commands/<int:cmd_id>/payload", methods=["POST"])
+def api_agent_command_payload(cmd_id):
+    c, _ = agent_customer()
+    if not c:
+        return api_error("קוד לקוח או מפתח שגויים", 401)
+    r = db().execute("SELECT payload FROM app_commands WHERE id=? AND customer_id=? AND status='taken'", (cmd_id, c["id"])).fetchone()
+    if not r or r["payload"] is None:
+        return api_error("לא נמצא", 404)
+    return app.response_class(bytes(r["payload"]), mimetype="application/octet-stream")
 
 
 @app.route("/api/app/<token>/logout", methods=["POST"])

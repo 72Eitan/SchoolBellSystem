@@ -20,6 +20,8 @@ cloud_reporter.py  -  דיווח מצב ממחשב הצלצולים אל מרכ�
         python src/cloud_reporter.py --once   (דיווח אחד ומדפיס מה נשלח - לבדיקה)
 """
 
+import base64
+import hmac
 import json
 import logging
 import os
@@ -48,6 +50,11 @@ STATE_FILE = os.path.join(LOGS_DIR, "cloud_state.json")          # התשובה 
 BOARD_STATE_FILE = os.path.join(LOGS_DIR, "board_state.json")     # לוח הצפייה בענן: קישור, ה-hash שנשלח אחרון
 CLOUD_REQUEST_FILE = os.path.join(LOGS_DIR, "cloud_request.json")  # בקשות מהממשק (למשל החלפת קישור הצפייה)
 BOARD_CHECK_SECONDS = 5                # כל כמה שניות בודקים אם הלוח השתנה (רק קריאת זמן שינוי - זול)
+# פעולות מהאפליקציה (כריזה, ובהמשך עריכה): המחשב שואל את מרכז הבקרה אם יש פקודה חדשה.
+CMD_POLL_IDLE_SECONDS = 20             # כשאף מורשה לא מחובר באפליקציה
+CMD_POLL_FAST_SECONDS = 4              # כשמורשה מחובר והאפליקציה פתוחה (מרכז הבקרה מודיע: fast)
+CMD_POLL_UNSUPPORTED_SECONDS = 600     # מרכז בקרה ישן שלא מכיר פקודות - בודקים שוב רק פעם ב-10 דקות
+SESSION_SECRET_FILE = os.path.join(BASE_DIR, "session_secret.key")   # ממנו נגזר המפתח המקומי מול web_server.py
 FEEDBACK_OUTBOX = os.path.join(LOGS_DIR, "feedback_outbox.jsonl")  # משוב שממתין לשליחה
 REPORTER_LOG = os.path.join(LOGS_DIR, "cloud_reporter.log")
 UPDATES_DIR = os.path.join(BASE_DIR, "updates")
@@ -155,12 +162,32 @@ def audio_ok(path):
     return True
 
 
+TODAY_ONLY_FIELDS = ("time", "label", "type", "audio", "volume", "duration_seconds", "loop", "fade_in_s", "fade_out_s",
+                     "shuffle", "msg_body", "msg_display", "msg_size", "msg_color", "msg_bg")
+
+
+def apply_today_overrides(data):
+    """שינוי "רק להיום" באירוע (today_only, כמו ב-main.py): בדיווח ובלוח הצפייה מוצגים הערכים של היום."""
+    try:
+        today = datetime.now().date()
+        events = (data.get("weekly_schedule") or {}).get(today.strftime("%A")) or []
+        for ev in events:
+            ov = ev.get("today_only") if isinstance(ev, dict) else None
+            if isinstance(ov, dict) and ov.get("date") == today.isoformat() and isinstance(ov.get("fields"), dict):
+                ev.update({k: v for k, v in ov["fields"].items() if k in TODAY_ONLY_FIELDS})
+        events.sort(key=lambda e: str(e.get("time", "")) if isinstance(e, dict) else "")
+    except Exception:
+        pass
+    return data
+
+
 def schedule_status(data, now):
     """מה המערכת אמורה לעשות היום, לפי schedule.json."""
     out = {}
     if not data:
         out["schedule_error"] = "schedule.json חסר או לא קריא"
         return out
+    apply_today_overrides(data)
     info = data.get("institution_info") or {}
     today_iso = now.date().isoformat()
     status = data.get("system_status")
@@ -616,6 +643,7 @@ BOARD_EVENT_FIELDS = ("time", "label", "type", "enabled", "skip_date", "duration
 
 
 def build_board(data):
+    apply_today_overrides(data)
     weekly = {}
     for day, events in (data.get("weekly_schedule") or {}).items():
         weekly[day] = [{k: ev[k] for k in BOARD_EVENT_FIELDS if k in ev} for ev in (events or []) if isinstance(ev, dict)]
@@ -635,6 +663,85 @@ def build_board(data):
 
 
 USERS_FILE = os.path.join(BASE_DIR, "users.json")
+
+
+# ------------------------------------------------------------------ פעולות מהאפליקציה
+# המחשב אוסף פקודות ממרכז הבקרה ומעביר אותן לשרת המקומי (web_server.py), שבודק הרשאה, מבצע ורושם בלוג.
+# הדיווח עצמו לא משמיע ולא כותב ללוח - כמו כל השאר כאן, תקלה בו לא משפיעה על הצלצולים.
+_cmd = {"next": 0.0, "interval": CMD_POLL_IDLE_SECONDS, "results": [], "warned": False}
+
+
+def local_execute(body, timeout=15):
+    """מעביר פקודה לשרת המקומי. מחזיר (הצליח, הודעה)."""
+    try:
+        with open(SESSION_SECRET_FILE, "r", encoding="utf-8") as f:
+            secret = f.read().strip()
+    except OSError:
+        return False, "שרת הניהול במחשב בית הספר לא פועל"
+    key = hmac.new(secret.encode("utf-8"), b"etratzon-remote-execute", hashlib.sha256).hexdigest()
+    req = urllib.request.Request("http://127.0.0.1:%d/api/remote/execute" % WEB_PORT,
+                                 data=json.dumps(body).encode("utf-8"),
+                                 headers={"Content-Type": "application/json", "X-Remote-Key": key}, method="POST")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))      # פנייה מקומית - בלי proxy
+    try:
+        with opener.open(req, timeout=timeout) as r:
+            resp = json.loads(r.read().decode("utf-8") or "{}")
+            return True, ""
+    except urllib.error.HTTPError as e:
+        try:
+            resp = json.loads(e.read().decode("utf-8") or "{}")
+        except ValueError:
+            resp = {}
+        return False, resp.get("error") or "הפעולה נכשלה (%s)" % e.code
+    except Exception:
+        return False, "שרת הניהול במחשב בית הספר לא פועל"
+
+
+def fetch_payload(cfg, cmd_id, timeout=30):
+    url = cfg["server_url"].rstrip("/") + "/api/agent/commands/%d/payload" % cmd_id
+    req = urllib.request.Request(url, data=b"{}", method="POST", headers={
+        "Content-Type": "application/json", "X-Customer-Code": cfg["customer_code"], "X-Api-Key": cfg.get("api_key", "")})
+    ctx = ssl_context(cfg) if url.lower().startswith("https") else None
+    with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+        return r.read()
+
+
+def run_command(cfg, cmd):
+    action = cmd.get("action")
+    body = {"id": cmd.get("id"), "action": action, "editor": cmd.get("editor") or {}}
+    body.update({k: v for k, v in (cmd.get("params") or {}).items() if k not in body})
+    if cmd.get("has_payload"):
+        try:
+            raw = fetch_payload(cfg, int(cmd["id"]))
+        except Exception as e:
+            return False, "לא ניתן היה להוריד את ההקלטה (%s)" % e
+        body["audio_b64"] = base64.b64encode(raw).decode("ascii")
+    return local_execute(body)
+
+
+def poll_commands(cfg):
+    """שואל את מרכז הבקרה אם יש פקודות, מבצע, ומדווח תוצאה. כל פקודה נמסרת פעם אחת בלבד."""
+    for _ in range(3):
+        code, resp = post(cfg, "/api/agent/commands", {"results": _cmd["results"]}, timeout=10)
+        if code == 404:
+            _cmd["interval"] = CMD_POLL_UNSUPPORTED_SECONDS
+            if not _cmd["warned"]:
+                _cmd["warned"] = True
+                log.info("מרכז הבקרה עוד לא תומך בפעולות מהאפליקציה (צריך לעדכן אותו)")
+            return
+        if code != 200:
+            return
+        _cmd["results"] = []
+        _cmd["interval"] = CMD_POLL_FAST_SECONDS if resp.get("fast") else CMD_POLL_IDLE_SECONDS
+        cmds = resp.get("commands") or []
+        if not cmds:
+            return
+        for cmd in cmds:
+            ok, msg = run_command(cfg, cmd)
+            who = (cmd.get("editor") or {}).get("name", "")
+            log.info("פעולה מהאפליקציה: %s (%s) - %s", cmd.get("action"), who, "בוצע" if ok else "נכשל: " + msg)
+            _cmd["results"].append({"id": cmd.get("id"), "ok": ok, "message": msg})
+        # חוזרים מיד כדי לדווח את התוצאה (האפליקציה מחכה לה)
 
 
 def build_editors():
@@ -814,14 +921,28 @@ def main():
                 return 2
         wait = interval if failures < 3 else min(interval * 3, 300)
         # בזמן ההמתנה לדיווח הבא: אם הלוח השתנה - שולחים אותו מיד (תוך שניות), כדי שהצופים יראו את השינוי
+        # ובאותה המתנה: בדיקה אם הגיעה פעולה מהאפליקציה (כל 20 שנ', או 4 שנ' כשמורשה מחובר)
         end = time.time() + wait
+        next_board = time.time() + BOARD_CHECK_SECONDS
         while time.time() < end:
-            time.sleep(min(BOARD_CHECK_SECONDS, max(0.5, end - time.time())))
-            if failures == 0 and cfg.get("customer_code"):
+            time.sleep(min(1.0, max(0.2, end - time.time())))
+            if failures or not cfg.get("customer_code"):
+                continue
+            if time.time() >= next_board:
+                next_board = time.time() + BOARD_CHECK_SECONDS
                 try:
                     push_board(cfg)
                 except Exception as e:
                     log.warning("שליחת לוח הצפייה נכשלה: %s", e)
+            if time.time() >= _cmd["next"]:
+                try:
+                    poll_commands(cfg)
+                except Exception as e:
+                    _cmd["interval"] = CMD_POLL_IDLE_SECONDS
+                    if time.time() - _cmd.get("warned_at", 0) > 600:        # בלי אינטרנט זה צפוי - לא מציפים את הלוג
+                        _cmd["warned_at"] = time.time()
+                        log.warning("בדיקת פעולות מהאפליקציה נכשלה: %s", e)
+                _cmd["next"] = time.time() + _cmd["interval"]
 
 
 if __name__ == "__main__":

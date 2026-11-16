@@ -64,8 +64,11 @@ ENGINE_LOCK_PORT = 8599
 STATUS_LOG_THROTTLE_TICKS = 60
 
 # ---- עדיפויות שמע (Context.md סעיף 3): חירום/תרגיל > צלצול > מוסיקה, אף פעם לא שני צלילים יחד ----
-PRIORITY_MUSIC, PRIORITY_BELL, PRIORITY_EXERCISE = 1, 2, 3
-PRIORITY_NAMES = {PRIORITY_MUSIC: "מוסיקה", PRIORITY_BELL: "צלצול", PRIORITY_EXERCISE: "תרגיל/חירום"}
+# "קול" (PRIORITY_VOICE) = כריזה מהמיקרופון או אירוע קול מתוזמן (הודעה מוקלטת): קוטע צלצול ומוסיקה, אבל כשהוא
+# מסתיים הם ממשיכים עד זמן הסיום המקורי שלהם (אם עוד נשאר). תרגיל/חירום קוטע הכל, ואחריו אין המשך.
+PRIORITY_MUSIC, PRIORITY_BELL, PRIORITY_VOICE, PRIORITY_EXERCISE = 1, 2, 3, 4
+PRIORITY_NAMES = {PRIORITY_MUSIC: "מוסיקה", PRIORITY_BELL: "צלצול", PRIORITY_VOICE: "כריזה/קול", PRIORITY_EXERCISE: "תרגיל/חירום"}
+RESUME_MIN_SECONDS = 2         # פחות מזה לא שווה להמשיך צלצול/מוסיקה אחרי כריזה
 # fade של מוסיקה לפני צלצול/תרגיל: מתחיל 2 טיקים (כ-2 שניות) לפני הטיק שבו הצלצול יתחיל, ונגמר בדיוק בו.
 # (Context.md מבקש 1.5 שנ'. הלולאה רצה פעם בשנייה, ולכן 2 שניות הוא הקרוב ביותר שנגמר בדיוק בזמן הצלצול)
 PREEMPT_LOOKAHEAD_TICKS = 2
@@ -76,6 +79,11 @@ TEST_STATE_FILE = os.path.join(BASE_DIR, "test_sound_state.json")
 TEST_MAX_SECONDS = 60          # שיר ארוך / תיקיית מוסיקה: עד דקה (ואפשר לעצור בלחיצה נוספת על הכפתור)
 TEST_STOP_FADE_MS = 300
 TEST_REQUEST_MAX_AGE = 30      # בקשה ישנה (למשל מלפני שהמנוע עלה) - לא מנגנים אותה
+# כריזה (הודעה מוקלטת מהמיקרופון): השרת שומר את ההקלטה כקובץ WAV וכותב בקשה action=announce לאותו קובץ בקשות.
+# מושמעת מיד, בעדיפות העליונה (כמו תרגיל/חירום): קוטעת צלצול ומוסיקה, ואף פעם לא יחד עם צליל אחר.
+# source="clip" = קובץ מוקלט. בעתיד: source="live" (שידור חי) ישתמש באותה "משבצת" ובאותם חוקי עדיפות.
+ANNOUNCE_UID = "announce"
+ANNOUNCE_MAX_SECONDS = 60
 # עצירה "מיידית" של צליל באותה עדיפות או נמוכה ממנו שעוד מתנגן - fade קצרצר רק כדי למנוע "קליק" ברמקולים
 QUICK_STOP_MS = 150
 
@@ -91,6 +99,24 @@ def migrate_time(t):
     if len(parts) == 3:
         return f"{parts[0].zfill(2)}:{parts[1].zfill(2)}:{parts[2].zfill(2)}"
     return "00:00:00"
+
+
+# שינוי "רק להיום": האירוע שומר today_only = {"date": "YYYY-MM-DD", "fields": {...}} (נכתב ע"י השרת).
+# בתאריך הזה בלבד הערכים האלה גוברים על הערכים הקבועים; למחרת הם פשוט לא חלים יותר, והאירוע חוזר למה שהיה.
+TODAY_ONLY_FIELDS = ("time", "label", "type", "audio", "volume", "duration_seconds", "loop", "fade_in_s", "fade_out_s", "shuffle")
+
+
+def apply_today_overrides(data, today=None):
+    today = today or date.today()
+    iso = today.isoformat()
+    for ev in data.get("weekly_schedule", {}).get(today.strftime("%A"), []):
+        ov = ev.get("today_only")
+        if not isinstance(ov, dict) or ov.get("date") != iso or not isinstance(ov.get("fields"), dict):
+            continue
+        for k in TODAY_ONLY_FIELDS:
+            if k in ov["fields"]:
+                ev[k] = ov["fields"][k]
+        ev["time"] = migrate_time(ev.get("time", "00:00:00"))
 
 
 def load_schedule():
@@ -115,6 +141,11 @@ def load_schedule():
             ev["time"] = migrate_time(ev.get("time", "00:00:00"))
         weekly[day] = events
     data["weekly_schedule"] = weekly
+    try:
+        apply_today_overrides(data)
+    except Exception as e:
+        # תקלה בשינוי החד-פעמי לא עוצרת צלצולים - ממשיכים לפי הלוח הקבוע
+        logging.error(f"שגיאה בהחלת שינוי 'רק להיום' ({e}) - ממשיכים לפי הלוח הקבוע.")
     return data
 
 
@@ -236,12 +267,12 @@ def list_folder_audio_files(folder_path):
         return []
 
 
-DEFAULT_FADE_SECONDS = {"Music": 4.0, "Bell": 2.0, "Exercise": 2.0}
+DEFAULT_FADE_SECONDS = {"Music": 4.0, "Bell": 2.0, "Exercise": 2.0, "Voice": 0.0}
 
 
 def normalize_type(t):
     t = str(t or "Bell").lower()
-    return {"music": "Music", "exercise": "Exercise", "message": "Message"}.get(t, "Bell")
+    return {"music": "Music", "exercise": "Exercise", "message": "Message", "voice": "Voice"}.get(t, "Bell")
 
 
 def is_sound_event(ev):
@@ -325,7 +356,8 @@ def play_event(ev, remaining_seconds=None):
 
     start = time.monotonic()
     rec = {"label": label, "volume": volume, "channel": None, "fading_out": False,
-           "priority": event_priority(ev), "started_at": start, "is_test": ev.get("uid") == "test-sound"}
+           "priority": event_priority(ev), "started_at": start, "is_test": ev.get("uid") == "test-sound",
+           "is_announce": ev.get("uid") == ANNOUNCE_UID, "ev": ev}
     resumed_note = f" (זמן מקוצר: {int(duration)}s נותרו עד זמן הסיום המקורי)" if remaining_seconds is not None else ""
 
     if kind == "file":
@@ -449,6 +481,8 @@ def event_time_seconds(ev):
 
 def is_skipped_on(ev, date_iso):
     """אירוע שהושבת 'להיום בלבד' / 'להופעה הקרובה בלבד' - מדלגים עליו רק בתאריך הזה."""
+    if ev.get("once_date") and ev.get("once_date") != date_iso:
+        return True          # אירוע חד-פעמי (למשל הודעת קול): מתנגן רק בתאריך שלו
     return bool(ev.get("skip_date")) and ev.get("skip_date") == date_iso
 
 
@@ -485,6 +519,8 @@ def event_priority(ev):
     t = str(ev.get("type") or "Bell").lower()
     if t in ("exercise", "emergency"):
         return PRIORITY_EXERCISE
+    if t in ("voice", "announce"):
+        return PRIORITY_VOICE
     if t == "music":
         return PRIORITY_MUSIC
     return PRIORITY_BELL
@@ -518,6 +554,20 @@ def silence_record(rec, fade_ms, reason):
         logging.info(f"'{rec['label']}' ({PRIORITY_NAMES.get(rec['priority'])}) נעצר: {reason}")
 
 
+def queue_resume(rec, pending_events, now_mono, by_label):
+    """צלצול/מוסיקה שנקטעו ע"י כריזה או אירוע קול: נכנסים לתור, ויחזרו כשהקול יסתיים - עד זמן הסיום המקורי שלהם."""
+    if rec.get("is_test") or not rec.get("ev"):
+        return
+    if rec.get("preempted") and "orig_stop_at" not in rec:
+        return                      # כבר דעך לקראת צלצול/תרגיל אחר - לא חוזר
+    until = rec.get("orig_stop_at", rec["stop_at"])
+    if until - now_mono < RESUME_MIN_SECONDS:
+        return
+    pending_events.append({"ev": rec["ev"], "priority": rec["priority"], "deadline": until, "resume": True})
+    logging.info(f"'{rec['label']}' ({PRIORITY_NAMES.get(rec['priority'])}) ימשיך אחרי '{by_label}' "
+                 f"(נשארו {int(until - now_mono)} שניות עד זמן הסיום המקורי).")
+
+
 def start_event(ev, active_playbacks, pending_events, remaining_seconds=None):
     """נקודת הכניסה היחידה להשמעת אירוע. אוכפת את חוקי העדיפויות:
     * אם מתנגן משהו בעדיפות גבוהה יותר - האירוע נכנס לתור ויתחיל כשהוא יסתיים (עד זמן הסיום המקורי שלו).
@@ -537,13 +587,18 @@ def start_event(ev, active_playbacks, pending_events, remaining_seconds=None):
         )
         return None
 
+    if prio == PRIORITY_EXERCISE:
+        # תרגיל/חירום: מה שחיכה להמשיך אחרי כריזה - לא ימשיך
+        pending_events[:] = [p for p in pending_events if not p.get("resume")]
     for r in list(active_playbacks):
         if r["priority"] <= prio:
+            if prio == PRIORITY_VOICE and r["priority"] < PRIORITY_VOICE:
+                queue_resume(r, pending_events, now_mono, label)
             if r.get("preempted"):
                 # כבר דעך לפני הצלצול (prefade_for_upcoming) - רק מוודאים שהערוץ שקט
                 silence_record(r, 0, None)
-            elif prio == PRIORITY_EXERCISE:
-                silence_record(r, 0, f"קטיעה מיידית - מתחיל '{label}' (תרגיל/חירום)")
+            elif prio >= PRIORITY_VOICE:
+                silence_record(r, 0, f"קטיעה מיידית - מתחיל '{label}' ({PRIORITY_NAMES[prio]})")
             else:
                 silence_record(r, QUICK_STOP_MS, f"מתחיל '{label}' ({PRIORITY_NAMES[prio]})")
             active_playbacks.remove(r)
@@ -599,6 +654,8 @@ def prefade_for_upcoming(events, day_key, today_iso, now, active_playbacks, play
         for r in active_playbacks:
             if r["priority"] < prio and not r.get("preempted") and not record_finished(r, time.monotonic()):
                 fade_s = max(0.2, ticks_ahead * POLL_INTERVAL_SECONDS - 0.05)
+                if prio == PRIORITY_VOICE:
+                    r.setdefault("orig_stop_at", r["stop_at"])      # אחרי אירוע קול ממשיכים עד זמן הסיום המקורי
                 r["preempted"] = True
                 r["stop_at"] = min(r["stop_at"], time.monotonic() + fade_s)
                 silence_record(r, fade_s * 1000,
@@ -621,6 +678,9 @@ def check_test_request(active_playbacks, pending_events):
         pass
     if not req or time.time() - float(req.get("ts", 0)) > TEST_REQUEST_MAX_AGE:
         return
+    if req.get("action") in ("announce", "stop_announce"):
+        handle_announce_request(req, active_playbacks, pending_events)
+        return
     stop_test_playbacks(active_playbacks, pending_events, "עצירה מהממשק")
     if req.get("action") == "stop":
         return
@@ -629,6 +689,33 @@ def check_test_request(active_playbacks, pending_events):
           "duration_seconds": TEST_MAX_SECONDS, "loop": False, "fade_in_s": 0, "fade_out_s": 1.0}
     logging.info(f"צלצול ידני / בדיקה מהממשק: '{ev['audio']}' (עוצמה {ev['volume']}%)")
     start_event(ev, active_playbacks, pending_events)
+
+
+def handle_announce_request(req, active_playbacks, pending_events):
+    """כריזה: action=announce משמיע מיד את ההקלטה וקוטע כל צליל אחר; action=stop_announce עוצר כריזה שמתנגנת.
+    צלצול או מוסיקה מהלוח שנקטעו ממשיכים כשהכריזה מסתיימת (אם עוד נשאר להם זמן). תרגיל/חירום שנקטע לא ממשיך."""
+    for r in list(active_playbacks):
+        if r["priority"] == PRIORITY_EXERCISE and not r.get("is_announce") and req.get("action") == "announce":
+            silence_record(r, 0, "קטיעה מיידית - מתחילה כריזה")
+            active_playbacks.remove(r)
+        elif r.get("is_announce"):
+            silence_record(r, QUICK_STOP_MS, "עצירת כריזה" if req.get("action") == "stop_announce" else "כריזה חדשה")
+            active_playbacks.remove(r)
+    if req.get("action") == "stop_announce":
+        return
+    if req.get("source", "clip") != "clip":
+        logging.warning(f"כריזה ממקור לא נתמך בגרסה זו: {req.get('source')}")
+        return
+    ev = {"uid": ANNOUNCE_UID, "label": "כריזה", "time": datetime.now().strftime("%H:%M:%S"),
+          "type": "Voice", "audio": req.get("audio", ""), "volume": req.get("volume", 90),
+          "duration_seconds": ANNOUNCE_MAX_SECONDS, "loop": False, "fade_in_s": 0, "fade_out_s": 0}
+    logging.info(f"כריזה: '{ev['audio']}' (עוצמה {ev['volume']}%, מאת: {req.get('by', '')})")
+    start_event(ev, active_playbacks, pending_events)
+
+
+def announce_is_playing(active_playbacks):
+    now_mono = time.monotonic()
+    return any(r.get("is_announce") and not r.get("fading_out") and not record_finished(r, now_mono) for r in active_playbacks)
 
 
 def stop_test_playbacks(active_playbacks, pending_events, reason):
@@ -647,16 +734,17 @@ def test_is_playing(active_playbacks, pending_events):
             or any(p["ev"].get("uid") == "test-sound" for p in pending_events))
 
 
-def write_test_state(playing):
+def write_test_state(playing, announcing=False):
     """רק כשהמצב משתנה (לא כתיבה לדיסק בכל שנייה)."""
-    if getattr(write_test_state, "last", None) == playing:
+    state = (bool(playing), bool(announcing))
+    if getattr(write_test_state, "last", None) == state:
         return
     try:
         tmp = TEST_STATE_FILE + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"playing": bool(playing), "ts": time.time()}, f)
+            json.dump({"playing": state[0], "announcing": state[1], "ts": time.time()}, f)
         os.replace(tmp, TEST_STATE_FILE)
-        write_test_state.last = playing
+        write_test_state.last = state
     except Exception as e:
         logging.warning(f"לא ניתן לכתוב את מצב הצלצול הידני: {e}")
 
@@ -801,7 +889,7 @@ def main():
                 check_test_request(active_playbacks, pending_events)
                 active_playbacks = maintain_playbacks(active_playbacks)
                 pending_events = [p for p in pending_events if p["ev"].get("uid") == "test-sound"]
-                write_test_state(test_is_playing(active_playbacks, pending_events))
+                write_test_state(test_is_playing(active_playbacks, pending_events), announce_is_playing(active_playbacks))
                 was_blocked_last_tick = True
                 time.sleep(POLL_INTERVAL_SECONDS)
                 continue
@@ -894,7 +982,7 @@ def main():
             # אירועים שחיכו לצליל בעדיפות גבוהה יותר - מתחילים ברגע שהוא הסתיים
             if pending_events:
                 start_pending_events(active_playbacks, pending_events)
-            write_test_state(test_is_playing(active_playbacks, pending_events))
+            write_test_state(test_is_playing(active_playbacks, pending_events), announce_is_playing(active_playbacks))
 
         except Exception as e:
             # שום שגיאה לא תפיל את הלולאה - זה הרכיב הקריטי במערכת
