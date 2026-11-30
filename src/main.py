@@ -20,6 +20,7 @@ import time
 import random
 import socket
 import logging
+import re
 from datetime import datetime, date
 
 import pygame
@@ -210,6 +211,43 @@ def write_available_devices():
         return []
 
 
+# ---- התקן שמע: אם ההתקן שנבחר נעלם או שינה שם (למשל Windows הוסיף "(2)" אחרי חיבור/ניתוק אוזניות),
+# המנוע עובר אליו אוטומטית לפי השם הבסיסי, ואם הוא לא קיים בכלל - להתקן ברירת המחדל של המערכת.
+# כשההתקן שנבחר חוזר - חוזרים אליו (רק כשאין השמעה, כדי לא לקטוע צלצול). המצב נכתב ל-audio_device_state.json.
+DEFAULT_DEVICE_NAME = "ברירת מחדל של המערכת"
+DEVICE_CHECK_INTERVAL_TICKS = 5
+AUDIO_DEVICE_STATE_FILE = os.path.join(BASE_DIR, "audio_device_state.json")
+_DEVICE_SUFFIX = re.compile(r"\s*\(\d+\)\s*$")
+_mixer = {"ok": False}
+
+
+def device_base(name):
+    return _DEVICE_SUFFIX.sub("", str(name or "")).strip()
+
+
+def resolve_device(wanted, devices):
+    """(ההתקן לשימוש בפועל או None = ברירת מחדל, הסבר אם שונה מהבחירה)."""
+    if not wanted or wanted == DEFAULT_DEVICE_NAME:
+        return None, ""
+    if not devices or devices == [DEFAULT_DEVICE_NAME] or wanted in devices:
+        return wanted, ""          # אין רשימה אמינה - לא משנים
+    same = [d for d in devices if device_base(d) == device_base(wanted)]
+    if same:
+        return same[0], f"ההתקן '{wanted}' מופיע עכשיו בשם '{same[0]}' - הצליל עבר אליו אוטומטית."
+    return None, f"ההתקן '{wanted}' לא נמצא במחשב - הצליל עבר אוטומטית להתקן ברירת המחדל של המערכת."
+
+
+def write_device_state(selected, active, note):
+    try:
+        tmp = AUDIO_DEVICE_STATE_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"selected": selected or DEFAULT_DEVICE_NAME, "active": active or DEFAULT_DEVICE_NAME,
+                       "ok": bool(_mixer["ok"]), "note": note, "ts": time.time()}, f, ensure_ascii=False)
+        os.replace(tmp, AUDIO_DEVICE_STATE_FILE)
+    except Exception as e:
+        logging.warning(f"לא ניתן לכתוב את מצב התקן השמע: {e}")
+
+
 def init_mixer(devicename=None):
     """אתחול/החלפת מנוע השמע. devicename=None או 'ברירת מחדל של המערכת' -> התקן ברירת המחדל."""
     try:
@@ -223,15 +261,18 @@ def init_mixer(devicename=None):
             pygame.mixer.init()
         pygame.mixer.set_num_channels(16)
         logging.info(f"מנוע השמע אותחל בהצלחה (התקן: {devicename or 'ברירת מחדל'}).")
+        _mixer["ok"] = True
         return True
     except Exception as e:
         logging.error(f"שגיאה באתחול מנוע השמע עם התקן '{devicename}': {e}. חוזר לברירת המחדל.")
         try:
             pygame.mixer.init()
             pygame.mixer.set_num_channels(16)
-            return True
+            _mixer["ok"] = False          # עובד, אבל לא על ההתקן שביקשנו
+            return False
         except Exception as e2:
             logging.error(f"כשל גם באתחול ברירת המחדל: {e2}")
+            _mixer["ok"] = False
             return False
 
 
@@ -807,10 +848,17 @@ def main():
     logging.info("=== מנוע ההשמעה מופעל ===")
 
     startup_data = load_schedule()
-    startup_device = (startup_data or {}).get("institution_info", {}).get("audio_device") or None
-    init_mixer(startup_device)
-    current_device = startup_device
-    write_available_devices()
+    wanted_device = (startup_data or {}).get("institution_info", {}).get("audio_device") or None
+    devices = write_available_devices()
+    current_device, device_note = resolve_device(wanted_device, devices)
+    if device_note:
+        logging.warning(device_note)
+    if not init_mixer(current_device) and current_device:
+        device_note = device_note or f"ההתקן '{current_device}' לא נפתח - הצליל עובר בהתקן ברירת המחדל של המערכת."
+        current_device = None
+    write_device_state(wanted_device, current_device, device_note)
+    last_wanted = wanted_device
+    reopen_default = False
     write_test_state(False)
 
     played_today = set()      # מפתחות uid|time שכבר נוגנו היום (עמיד לשינויי סדר/עריכה במהלך היום)
@@ -845,16 +893,39 @@ def main():
                 time.sleep(POLL_INTERVAL_SECONDS)
                 continue
 
-            # רענון תקופתי של רשימת ההתקנים הזמינים (לא בכל טיק - זו קריאה יקרה יחסית)
-            if tick_counter % DEVICE_REFRESH_INTERVAL_TICKS == 0:
-                write_available_devices()
-
-            # אם נבחר התקן שמע חדש דרך הממשק - מחליפים בפועל
+            # התקן השמע: בחירה חדשה בממשק, או התקן שנעלם / שינה שם / חזר - עוברים אוטומטית (כל 5 שניות)
             wanted_device = data.get("institution_info", {}).get("audio_device") or None
-            if wanted_device != current_device:
-                logging.info(f"זוהה שינוי בבחירת התקן השמע: '{current_device}' -> '{wanted_device}'. מחליף התקן.")
-                init_mixer(wanted_device)
-                current_device = wanted_device
+            if tick_counter % DEVICE_CHECK_INTERVAL_TICKS == 0 or wanted_device != last_wanted:
+                fresh = get_available_devices()
+                if fresh != devices:
+                    devices = fresh
+                    write_available_devices()
+                    reopen_default = True       # בהתקן ברירת המחדל: לפתוח מחדש, כדי לעבור למה ש-Windows בחר עכשיו
+                target, note = resolve_device(wanted_device, devices)
+                user_changed = wanted_device != last_wanted
+                old_present = current_device is None or current_device in (devices or [])
+                busy = any(not record_finished(r, time.monotonic()) for r in active_playbacks)
+                if target != current_device and (user_changed or not old_present or not busy):
+                    if user_changed:
+                        logging.info(f"זוהה שינוי בבחירת התקן השמע: '{last_wanted}' -> '{wanted_device}'. מחליף התקן.")
+                    else:
+                        logging.warning(note or f"ההתקן '{wanted_device}' זמין שוב - הצליל חוזר אליו.")
+                    if not init_mixer(target) and target:
+                        note = note or f"ההתקן '{target}' לא נפתח - הצליל עובר בהתקן ברירת המחדל של המערכת."
+                        target = None
+                    current_device = target
+                    active_playbacks = []      # הערוצים של ההתקן הקודם כבר לא קיימים
+                    write_device_state(wanted_device, current_device, note)
+                elif user_changed:
+                    write_device_state(wanted_device, current_device, note)
+                elif reopen_default and current_device is None and target is None and not busy:
+                    logging.info("רשימת התקני השמע השתנתה - פותח מחדש את התקן ברירת המחדל של Windows.")
+                    init_mixer(None)
+                    active_playbacks = []
+                    write_device_state(wanted_device, None, note)
+                if current_device is not None or target is not None or not busy:
+                    reopen_default = False
+                last_wanted = wanted_device
 
             blocked_now = (not is_license_valid(data)) or is_system_disabled(data, today_iso)
 

@@ -81,6 +81,11 @@
   .ann-btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #6d0c0c, 0 3px 6px rgba(0,0,0,.4), inset 0 2px 3px rgba(255,255,255,.5), inset 0 -4px 7px rgba(0,0,0,.4); }
   .ann-btn.on { transform: translateY(2px); animation: annGlow 1.2s ease-in-out infinite; }
   .ann-btn.on .ic-mic { display: none; } .ann-btn.on .ic-stop { display: block; }
+  /* השמעה (אחרי שההקלטה הסתיימה): ירוק רגוע בלי הבהוב - כדי שלא ייראה כמו הקלטה */
+  .ann-btn.playing { transform: translateY(2px); background: radial-gradient(circle at 32% 24%, #a5e8b4 0%, #2eaa57 36%, #1b7a3c 72%, #0f5527 100%);
+    box-shadow: 0 2px 0 #0b3f1d, 0 4px 8px rgba(0,0,0,.4), inset 0 2px 3px rgba(255,255,255,.55), inset 0 -4px 7px rgba(0,0,0,.3), 0 0 0 3px rgba(190,240,200,.9); }
+  .ann-btn.playing .ic-mic { display: none; } .ann-btn.playing .ic-stop { display: block; }
+  .wave.play { color: #2eaa57 !important; }
   .ann-btn.busy { filter: saturate(.6) brightness(.9); }
   .ann-btn:disabled { filter: grayscale(.75); opacity: .55; cursor: not-allowed; }
   @keyframes annGlow {
@@ -94,7 +99,7 @@
   .wave.live i { animation: none; transition: transform .12s; }
   @keyframes wv { 0%, 100% { transform: scaleY(.2); } 50% { transform: scaleY(1); } }
   @media (prefers-reduced-motion: reduce) { .ann-btn.on { animation: none; box-shadow: 0 0 0 4px rgba(255,214,102,.95), 0 0 18px 8px rgba(255,96,64,.8); } .wave i { animation: none; transform: scaleY(.6); } }
-  .fab { position: fixed; z-index: 10; inset-inline-start: 16px; bottom: calc(20px + env(safe-area-inset-bottom)); --ann: 60px; }
+  .fab { position: fixed; z-index: 10; inset-inline-end: 16px; bottom: calc(20px + env(safe-area-inset-bottom)); --ann: 60px; }
   .fab[hidden] { display: none; }
   .ann-stage { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px 0 16px; }
   .ann-stage .ann-btn { --ann: 104px; flex: 0 0 auto; padding: 0; border-radius: 50%; }
@@ -103,6 +108,66 @@
   .ann-time { font-size: 1.9rem; font-weight: 800; font-variant-numeric: tabular-nums; direction: ltr; color: var(--off); line-height: 1; }
   .ann-hint { font-size: 1rem; font-weight: 700; color: var(--ink); text-align: center; min-height: 1.4em; }
   .ann-hint.ok { color: var(--on); } .ann-hint.bad { color: var(--off); }
+  /* עריכה מהאפליקציה (מורשה מחובר) */
+  .edit-bar { position: fixed; z-index: 9; bottom: 0; left: 0; right: 0; display: flex; background: #fff; border-top: 1px solid var(--line);
+    box-shadow: 0 -4px 14px rgba(0,0,0,.08); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); }
+  .edit-bar[hidden] { display: none; }
+  .edit-bar button { flex: 1; border: 0; background: none; font: inherit; font-size: .72rem; font-weight: 700; color: var(--accent);
+    display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 2px; cursor: pointer; }
+  .edit-bar svg { width: 24px; height: 24px; }
+  body.editor main { padding-bottom: calc(160px + env(safe-area-inset-bottom)); }
+  body.editor .fab { bottom: calc(84px + env(safe-area-inset-bottom)); }
+  body.editor .ev[data-u] { cursor: pointer; }
+  .ev.off { opacity: .55; } .ev.off .name { text-decoration: line-through; }
+  .tag.today { background: #f59e0b; color: #fff; }
+  .sheet { max-height: 88vh; overflow-y: auto; }
+  .sheet .acts { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 12px; }
+  .sheet .act { background: #eef1f5; color: var(--ink); text-align: start; }
+  .sheet .act.go { background: #e6f6ec; color: #17693a; } .sheet .act.warn { background: #fff3d6; color: #8a5a00; }
+  .sheet .act.stop { background: #fde8e8; color: #9b1c1c; } .sheet .act.main { background: var(--accent); color: #fff; }
+  .sheet .primary.act { background: var(--accent); color: #fff; text-align: center; }
+  .sheet button:disabled { opacity: .5; cursor: default; }
+  .sheet .lbl { display: block; font-size: .85rem; font-weight: 700; color: var(--muted); margin: 6px 0 4px; }
+  .sheet input[type=checkbox], .sheet input[type=radio] { width: auto; margin: 0 0 0 6px; padding: 0; vertical-align: middle; }
+  .sheet .seg { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 10px; font-size: .95rem; }
+  .days-pick { margin: 4px 0 10px; line-height: 2.2; font-size: .95rem; } .days-pick label { white-space: nowrap; margin-inline-end: 12px; }
+  .days-pick .all { font-weight: 800; }
+  .sheet .list { margin-bottom: 8px; } .sheet .list .li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .sheet .list .li span { flex: 1; } .sheet .mini { flex: 0 0 auto; padding: 6px 12px; font-size: .85rem; }
+  .ann-stage.small { padding: 4px 0 6px; } .ann-stage.small .ann-btn { --ann: 76px; }
+  /* כותרת: "האירוע הבא" בולט, "אירוע קודם" חלש יותר */
+  .h-ev .k { font-size: .8rem; font-weight: 800; opacity: 1; letter-spacing: .2px; }
+  .h-ev.prev { opacity: .8; background: rgba(255,255,255,.1); box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); }
+  .h-ev.prev .v { font-weight: 700; }
+  .h-ev.next { background: rgba(255,255,255,.24); box-shadow: inset 0 0 0 2px rgba(255,224,138,.85); }
+  .h-ev.next .k { color: #ffe08a; } .h-ev.next .v { font-size: .98rem; font-weight: 800; }
+  .sheet select { width: 100%; font: inherit; font-size: 1.05rem; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; background: #fff; }
+  .sheet input[type=range] { width: 100%; padding: 0; border: 0; margin: 4px 0 2px; }
+  .vol-line { display: flex; align-items: center; gap: 10px; } .vol-line b { min-width: 3.2em; text-align: center; font-variant-numeric: tabular-nums; }
+  .ann-stage[hidden], #vo-saved[hidden] { display: none; }
+  .sheet hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0 6px; }
+  /* ימים: נשארים מתחת לכותרת גם בגלילה */
+  .days { position: sticky; top: var(--hdr, 0px); z-index: 4; background: var(--bg); padding-bottom: 8px; box-shadow: 0 6px 8px -8px rgba(0,0,0,.25); }
+  /* מעבר צפייה / עריכה (מורשה) */
+  .mode-btn { border: 0; background: rgba(255,255,255,.95); color: var(--accent); border-radius: 999px; height: 30px; padding: 0 10px;
+    font: inherit; font-size: .78rem; font-weight: 800; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
+  .mode-btn[hidden] { display: none; } .mode-btn svg { width: 16px; height: 16px; }
+  .mode-btn.on { background: #ffe08a; color: #5b4300; }
+  /* מסך צר: כפתורי המורשה בלי טקסט, כדי ששם המוסד והתאריך לא יידחסו */
+  @media (max-width: 560px) { .mode-btn span, .me-btn .nm { display: none; } .mode-btn { padding: 0 8px; } }
+  /* השמעה חוזרת של הכריזה האחרונה */
+  .replay-btn { width: var(--rp, 40px); height: var(--rp, 40px); border-radius: 50%; border: 0; padding: 0; cursor: pointer; color: #fff; flex: 0 0 auto;
+    display: flex; align-items: center; justify-content: center; -webkit-tap-highlight-color: transparent;
+    background: radial-gradient(circle at 32% 24%, #a5e8b4 0%, #2eaa57 40%, #1b7a3c 78%, #0f5527 100%);
+    box-shadow: 0 3px 0 #0b3f1d, 0 6px 10px rgba(0,0,0,.3), inset 0 2px 2px rgba(255,255,255,.55); animation: rpIn .25s ease-out; }
+  .replay-btn svg { width: 56%; height: 56%; margin-inline-start: 2px; }
+  .replay-btn[hidden] { display: none; }
+  @keyframes rpIn { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .fab-replay { position: fixed; z-index: 10; inset-inline-end: 86px; bottom: calc(30px + env(safe-area-inset-bottom)); }
+  body.editor .fab-replay { bottom: calc(94px + env(safe-area-inset-bottom)); }
+  .ann-row { display: flex; align-items: center; justify-content: center; gap: 18px; }
+  .sheet textarea { width: 100%; font: inherit; font-size: 1.05rem; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; resize: vertical; }
+  .sheet .act-head { font-size: .85rem; font-weight: 700; color: var(--muted); margin: 2px 0 6px; }
   footer { text-align: center; color: var(--muted); font-size: 0.7rem; padding: 4px 12px 18px; }
   /* מסך רחב: כל השבוע */
   @media (min-width: 980px) {
@@ -120,10 +185,11 @@
     <div style="flex:1;min-width:0"><div class="school" id="school">עת רצון</div><div class="h-date" id="date"></div></div>
     <span class="status" id="status">טוען...</span>
     <button class="me-btn" id="me-btn" onclick="meClick()" aria-label="כניסה למורשי עריכה">🔑</button>
+    <button class="mode-btn" id="mode-btn" hidden onclick="toggleEditMode()"></button>
     <div class="clock" id="clock">--:--:--</div>
   </div>
   <div class="h-events">
-    <div class="h-ev"><div class="k">אירוע קודם</div><div class="v" id="prev">—</div></div>
+    <div class="h-ev prev"><div class="k">אירוע קודם</div><div class="v" id="prev">—</div></div>
     <div class="h-ev next"><div class="k" id="next-k">האירוע הבא</div><div class="v" id="next">—</div></div>
   </div>
 </header>
@@ -133,7 +199,14 @@
 <main id="main"></main>
 <footer id="footer"></footer>
 
-<button class="ann-btn fab" id="fab-announce" hidden onclick="announceOpen()" aria-label="כריזה"><svg class="ic-mic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg></button>
+<button class="ann-btn fab" id="fab-announce" hidden onclick="announceOpen()" aria-label="כריזה"><svg class="ic-mic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 11v2h4v-2h-4zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6c-.4-.53-.8-1.07-1.2-1.6-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.07 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1v4h2v-4h1l5 3V6L8 9H4zm11.5 3c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34z"/></svg></button>
+<button class="replay-btn fab-replay" id="fab-replay" hidden onclick="announceReplay()" aria-label="השמעה חוזרת של הכריזה האחרונה"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>
+<nav class="edit-bar" id="edit-bar" hidden aria-label="עריכה">
+  <button onclick="statusSheet()"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 3h-2v10h2V3zm4.83 2.17l-1.42 1.42C17.99 7.86 19 9.81 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.19 1.01-4.14 2.58-5.42L6.17 5.17C4.23 6.82 3 9.26 3 12c0 4.97 4.03 9 9 9s9-4.03 9-9c0-2.74-1.23-5.18-3.17-6.83z"/></svg><span>מצב המערכת</span></button>
+  <button onclick="bellSheet()"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg><span>צלצול ידני</span></button>
+  <button onclick="silentSheet()"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9.31 17l2.44-2.44L14.19 17l1.06-1.06-2.44-2.44 2.44-2.44L14.19 10l-2.44 2.44L9.31 10l-1.06 1.06 2.44 2.44-2.44 2.44L9.31 17zM19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11z"/></svg><span>יום ללא צלצולים</span></button>
+  <button onclick="addSheet()"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg><span>הוספת אירוע</span></button>
+</nav>
 <div class="sheet-bg" id="sheet" hidden onclick="if (event.target === this) closeSheet()">
   <div class="sheet" id="sheet-body"></div>
 </div>
@@ -213,15 +286,18 @@ function renderHeader() {
   else { nk.textContent = "האירוע הבא"; nv.textContent = "—"; }
 }
 
-function evCard(e, iso, mark) {
+function evCard(e, iso, mark, di) {
+  const ed = editOn() && e.uid ? ` data-d="${di}" data-u="${esc(e.uid)}"` : "";
+  const off = !activeOn(e, iso), offTxt = off ? (e.enabled === false ? " · לא פעיל" : " · מושבת היום") : "";
+  const todayTag = e._base ? `<span class="tag today">שינוי להיום</span>` : "";
   if (e.type === "Message") {
-    if (e.msg_display === "ticker") return "";
-    return `<div class="ev msg"><div class="kind">${esc(shortT(e.time))} · הודעה</div><div class="name">${esc(e.label)}</div>` +
+    if (e.msg_display === "ticker" && !ed) return "";
+    return `<div class="ev msg${off ? " off" : ""}"${ed}><div class="kind">${esc(shortT(e.time))} · הודעה</div><div class="name">${esc(e.label)}</div>` +
       (e.msg_body ? `<div style="margin-top:4px;font-size:1rem">${esc(e.msg_body)}</div>` : "") + `</div>`;
   }
-  const tag = mark === "playing" ? `<span class="tag playing">מתנגן</span>` : mark === "next" ? `<span class="tag next">הבא</span>` : "";
-  return `<div class="ev ${mark || ""}"><div class="time">${shortT(e.time)}</div>` +
-    `<div style="flex:1;min-width:0"><div class="name">${esc(e.label || KIND[e.type] || "")}${tag}</div><div class="kind">${KIND[e.type] || ""}</div></div></div>`;
+  const tag = (mark === "playing" ? `<span class="tag playing">מתנגן</span>` : mark === "next" ? `<span class="tag next">הבא</span>` : "") + todayTag;
+  return `<div class="ev ${mark || ""}${off ? " off" : ""}"${ed}><div class="time">${shortT(e.time)}</div>` +
+    `<div style="flex:1;min-width:0"><div class="name">${esc(e.label || KIND[e.type] || "")}${tag}</div><div class="kind">${KIND[e.type] || ""}${offTxt}</div></div></div>`;
 }
 
 function renderBoard() {
@@ -235,7 +311,7 @@ function renderBoard() {
   const col = (i) => {
     const d = new Date(now); d.setDate(d.getDate() + ((i - todayIdx + 7) % 7)); const iso = isoDate(d);
     const sil = silentOn(iso);
-    const evs = dayEvents(DAY_ORDER[i]).filter(e => activeOn(e, iso));
+    const evs = dayEvents(DAY_ORDER[i]).filter(e => editOn() || activeOn(e, iso));
     let html = sil ? `<div class="notice info" style="margin:0 0 8px">${esc(sil.label || "יום ללא צלצולים")} - אין צלצולים</div>` : "";
     html += evs.map(e => {
       let mark = "";
@@ -244,7 +320,7 @@ function renderBoard() {
         else if (next && next.dayOffset === 0 && next.ev === e) mark = "next";
         else if (tsec(e.time) < nowSec) mark = "past";
       } else if (next && next.dayOffset && next.day === i && next.ev === e) mark = "next";
-      return evCard(e, iso, mark);
+      return evCard(e, iso, mark, i);
     }).join("");
     return html || `<div class="empty">אין אירועים ביום ${DAY_HEB[i]}</div>`;
   };
@@ -307,18 +383,26 @@ const appApi = async (path, body) => {
 };
 function renderMe() {
   const b = document.getElementById("me-btn");
-  b.textContent = me ? "👤 " + me.name : "🔑";
+  b.innerHTML = me ? `👤<span class="nm"> ${esc(me.name)}</span>` : "🔑";
   b.setAttribute("aria-label", me ? "מחובר: " + me.name : "כניסה למורשי עריכה");
   document.getElementById("fab-announce").hidden = !(me && myActions.includes("announce"));
+  document.getElementById("edit-bar").hidden = !editOn();
+  if (isEditor()) loadAssets();
+  document.body.classList.toggle("editor", editOn());
+  const mb = document.getElementById("mode-btn");
+  mb.hidden = !isEditor(); mb.classList.toggle("on", editOn());
+  mb.innerHTML = editOn() ? `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg><span>צפייה</span>` : `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg><span>עריכה</span>`;
+  mb.setAttribute("aria-label", editOn() ? "מעבר למצב צפייה" : "מעבר למצב עריכה");
+  if (board) renderBoard();
 }
 async function loadMe() {
   const { ok, d } = await appApi("/me");
   if (ok) { me = d.editor; myActions = d.actions || []; announceMax = d.announce_max_seconds || 30; renderMe(); }
 }
-function openSheet(html) { document.getElementById("sheet-body").innerHTML = html; document.getElementById("sheet").hidden = false; }
-function closeSheet() { document.getElementById("sheet").hidden = true; }
+function openSheet(html) { stopAllRec(); document.getElementById("sheet-body").innerHTML = html; document.getElementById("sheet").hidden = false; }
+function closeSheet() { stopAllRec(); curSheet = null; document.getElementById("sheet").hidden = true; }
 function meClick() {
-  if (me) return openSheet(`<h3>👤 ${esc(me.name)}</h3><p>מחובר/ת כ${me.role === "admin" ? "מנהל/ת" : "עורך/ת"}. לכריזה: כפתור המיקרופון בתחתית המסך. עריכת הלוח מהאפליקציה תתווסף בעדכון הקרוב.</p>
+  if (me) return openSheet(`<h3>👤 ${esc(me.name)}</h3><p>מחובר/ת כ${me.role === "admin" ? "מנהל/ת" : "עורך/ת"}. לכריזה: הכפתור האדום בתחתית המסך. לעריכת הלוח: כפתור "עריכה" בכותרת.</p>
     <div class="row"><button class="ghost" onclick="logout()">יציאה</button><button class="primary" onclick="closeSheet()">סגירה</button></div>`);
   openSheet(`<h3>כניסה למורשי עריכה</h3><p>הקלידו את כתובת המייל שרשומה אצל מנהל המערכת בבית הספר. נשלח אליה קוד כניסה.</p>
     <input type="email" id="lg-email" inputmode="email" autocomplete="email" dir="ltr" placeholder="name@example.com" value="${esc(loginEmail)}">
@@ -412,7 +496,7 @@ function waveLive(el, level) {
 // כפתור אדום עגול: הקשה מתחילה הקלטה (הילה, סמל עצירה, גל קול), הקשה נוספת עוצרת ומשדרת.
 // (שידור חי יתווסף בעתיד, כשיהיה שרת עם חיבור רציף - אותו כפתור)
 let annTimer = null, annPoll = null, annMode = "idle", annCmd = null;     // idle | starting | recording | sending | waiting | playing
-const ANN_MIC = `<svg class="ic-mic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg><svg class="ic-stop" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>`;
+const ANN_MIC = `<svg class="ic-mic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 11v2h4v-2h-4zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6c-.4-.53-.8-1.07-1.2-1.6-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.07 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1v4h2v-4h1l5 3V6L8 9H4zm11.5 3c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34z"/></svg><svg class="ic-stop" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>`;
 function announceClose() { clearInterval(annTimer); clearInterval(annPoll); if (annMode === "recording") MicRec.cancel(); annMode = "idle"; closeSheet(); }
 function announceOpen() {
   if (!me) return meClick();
@@ -423,15 +507,42 @@ function announceOpen() {
       <span class="wave" id="an-wave" hidden><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
       <div class="ann-time" id="an-time" hidden>0:00</div>
       <div class="ann-hint" id="an-hint"></div>
+      <button type="button" class="replay-btn" id="an-replay" hidden onclick="announceReplay()" style="--rp:48px" aria-label="השמעה חוזרת של הכריזה האחרונה"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>
     </div>
     <div class="row"><button class="ghost" id="an-close" onclick="announceClose()">סגירה</button></div>`);
   announceView("idle");
+  if (replayUntil > Date.now()) document.getElementById("an-replay").hidden = false;
 }
+// אחרי כריזה: כפתור ירוק קטן שמשמיע אותה שוב, למשך 20 שניות
+let replayUntil = 0, replayT = null;
+function showReplay() {
+  replayUntil = Date.now() + 20000;
+  const set = on => { ["fab-replay", "an-replay"].forEach(id => { const b = document.getElementById(id); if (b) b.hidden = !on; }); };
+  set(true); clearTimeout(replayT); replayT = setTimeout(() => { replayUntil = 0; set(false); }, 20000);
+}
+async function announceReplay() {
+  clearTimeout(replayT); replayUntil = 0;
+  ["fab-replay", "an-replay"].forEach(id => { const b = document.getElementById(id); if (b) b.hidden = true; });
+  if (!document.getElementById("an-btn") || document.getElementById("sheet").hidden) announceOpen();
+  announceView("sending");
+  const r = await fetch("/api/app/" + encodeURIComponent(TOKEN) + "/command", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "announce_replay", params: {} }), credentials: "same-origin" }).catch(() => null);
+  let d = {}; try { d = r ? await r.json() : {}; } catch (e) {}
+  if (!r || !r.ok || d.ok === false) { if (r && r.status === 401) { me = null; myActions = []; renderMe(); } return announceView("idle", d.error || "השליחה נכשלה", "bad"); }
+  announceFollow(d.id, () => {
+    announceView("playing");
+    clearTimeout(announceFollow.t);
+    announceFollow.t = setTimeout(() => { if (annMode === "playing") { announceView("idle", "הכריזה הושמעה שוב.", "ok"); showReplay(); } }, (lastAnnSec + 1) * 1000);
+  });
+}
+let lastAnnSec = 5;
 function announceView(mode, text, cls) {
   annMode = mode;
   const btn = document.getElementById("an-btn"); if (!btn) return;
   const live = mode === "recording" || mode === "playing", wave = document.getElementById("an-wave");
-  btn.classList.toggle("on", live);
+  btn.classList.toggle("on", mode === "recording");
+  btn.classList.toggle("playing", mode === "playing");
+  wave.classList.toggle("play", mode === "playing");
   btn.classList.toggle("busy", mode === "starting" || mode === "sending" || mode === "waiting");
   btn.setAttribute("aria-label", mode === "recording" ? "עצירה ושידור" : mode === "playing" ? "עצירת הכריזה" : "הקלטה");
   wave.hidden = !live; wave.classList.remove("live"); [...wave.children].forEach(b => { b.style.transform = ""; });
@@ -439,7 +550,7 @@ function announceView(mode, text, cls) {
   const hint = document.getElementById("an-hint");
   hint.className = "ann-hint " + (cls || "");
   hint.textContent = text || { idle: `הקישו על הכפתור ודברו. עד ${announceMax} שניות.`, starting: "מכין מיקרופון...", recording: "מקליט. הקשה נוספת משדרת ברמקולים.",
-    sending: "שולח...", waiting: "נשלח, ממתין למחשב בבית הספר...", playing: "הכריזה מושמעת ברמקולים. הקשה עוצרת." }[mode] || "";
+    sending: "שולח...", waiting: "נשלח, ממתין למחשב בבית הספר...", playing: "ההקלטה הסתיימה. הכריזה מושמעת ברמקולים. הקשה עוצרת." }[mode] || "";
   document.getElementById("an-close").textContent = mode === "recording" ? "ביטול (בלי לשדר)" : "סגירה";
 }
 async function announceTap() {
@@ -476,7 +587,8 @@ async function announceSend() {
   announceFollow(d.id, () => {
     announceView("playing");
     clearTimeout(announceFollow.t);
-    announceFollow.t = setTimeout(() => { if (annMode === "playing") announceView("idle", "הכריזה הושמעה.", "ok"); }, (Number(d.seconds) + 1) * 1000);
+    lastAnnSec = Number(d.seconds) || 5;
+    announceFollow.t = setTimeout(() => { if (annMode === "playing") { announceView("idle", "הכריזה הושמעה.", "ok"); showReplay(); } }, (lastAnnSec + 1) * 1000);
   });
 }
 function announceFollow(id, onDone) {
@@ -496,12 +608,391 @@ async function announceStop() {
   clearTimeout(announceFollow.t);
   const { ok, d } = await appApi("/announce", { action: "stop" });
   if (!ok) return announceView("idle", d.error || "העצירה נכשלה", "bad");
-  announceFollow(d.id, () => announceView("idle", "הכריזה נעצרה.", "ok"));
+  announceFollow(d.id, () => { announceView("idle", "הכריזה נעצרה.", "ok"); showReplay(); });
+}
+
+
+// ---------------- עריכה מהאפליקציה (מורשה מחובר) ----------------
+// כל פעולה נשלחת לאתר, מחשב הצלצולים בבית הספר אוסף אותה (תוך כמה שניות), בודק שוב שהמורשה עדיין מורשה,
+// מבצע דרך השרת המקומי (עם Undo ולוג בשם המורשה) ומאשר. אחרי האישור הלוח כאן מתרענן.
+let curSheet = null, cmdPoll = null;
+const MIC_SVG = `<svg class="ic-mic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>`;
+const STOP_SVG = `<svg class="ic-stop" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>`;
+const WAVE = `<span class="wave" hidden><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>`;
+function isEditor() { return !!(me && myActions.includes("event_quick")); }
+// מצב עריכה (מורשה): פס הפעולות, הקשה על אירועים ואירועים לא פעילים. במצב צפייה - כמו לכל הצופים
+let editMode = false;
+try { editMode = localStorage.getItem("edit:" + TOKEN) === "1"; } catch (e) {}
+function editOn() { return isEditor() && editMode; }
+function toggleEditMode() {
+  editMode = !editMode;
+  try { localStorage.setItem("edit:" + TOKEN, editMode ? "1" : "0"); } catch (e) {}
+  renderMe();
+}
+let assets = { audio: [], recordings: [], events: {} };
+async function loadAssets() {
+  if (!isEditor()) return;
+  const { ok, d } = await appApi("/assets");
+  if (ok && d.assets) assets = Object.assign({ audio: [], recordings: [], events: {} }, d.assets);
+}
+function baseOf(ev) { return Object.assign({}, ev, ev._base || {}); }
+function findEv(di, uid) { return ((board && board.weekly_schedule && board.weekly_schedule[DAY_ORDER[di]]) || []).find(e => e.uid === uid) || null; }
+function twinsOf(di, ev) {
+  const b = baseOf(ev), out = [];
+  DAY_ORDER.forEach((d, i) => {
+    if (i === di) return;
+    ((board.weekly_schedule || {})[d] || []).forEach(e => {
+      const eb = baseOf(e);
+      if (e.uid && eb.time === b.time && (eb.label || "").trim() === (b.label || "").trim()) out.push({ day: d, uid: e.uid });
+    });
+  });
+  return out;
+}
+function daysPicker(items, checkedFn) {       // items: [{day, uid?}] ; עם "כל הימים" כשיש יותר מיום אחד
+  const all = items.length > 1 ? `<label class="all"><input type="checkbox" class="dp-all" ${items.every(checkedFn) ? "checked" : ""}
+    onchange="this.closest('.days-pick').querySelectorAll('.dp').forEach(c => { c.checked = this.checked; })"> כל הימים</label><br>` : "";
+  return all + items.map(t => `<label><input type="checkbox" class="dp" value="${t.day}" data-uid="${esc(t.uid || "")}" ${checkedFn(t) ? "checked" : ""}
+    onchange="const b = this.closest('.days-pick'), a = b.querySelector('.dp-all'); if (a) a.checked = [...b.querySelectorAll('.dp')].every(c => c.checked);"> ${DAY_HEB[DAY_ORDER.indexOf(t.day)]}</label>`).join("");
+}
+function pickedDays(box) { return [...box.querySelectorAll(".dp:checked")].map(c => ({ day: c.value, uid: c.dataset.uid })); }
+function setCmdState(text, cls) { const el = document.getElementById("cmd-state"); if (el) { el.className = "ann-hint " + (cls || ""); el.textContent = text; } }
+function lockActs(on) { document.querySelectorAll("#sheet-body button.act").forEach(b => { b.disabled = on; }); }
+function lostLogin(r) { if (r === 401) { me = null; myActions = []; renderMe(); } }
+async function sendCommand(action, params, okText) {
+  setCmdState("שולח..."); lockActs(true);
+  const r = await fetch("/api/app/" + encodeURIComponent(TOKEN) + "/command", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, params }), credentials: "same-origin" }).catch(() => null);
+  let d = {}; try { d = r ? await r.json() : {}; } catch (e) {}
+  if (!r || !r.ok || d.ok === false) { lockActs(false); lostLogin(r && r.status); return setCmdState(d.error || "השליחה נכשלה. בדקו את החיבור לאינטרנט.", "bad"); }
+  followCmd(d.id, okText);
+}
+function followCmd(id, okText) {
+  setCmdState("נשלח, ממתין למחשב בבית הספר...");
+  const started = Date.now(), sheetAtStart = curSheet;
+  clearInterval(cmdPoll);
+  cmdPoll = setInterval(async () => {
+    const { ok, d } = await appApi("/command/" + id);
+    if (ok && d.final) {
+      clearInterval(cmdPoll);
+      if (d.status !== "done") { lockActs(false); return setCmdState(d.message || "הפעולה לא בוצעה", "bad"); }
+      etag = null; await load(); await loadAssets();
+      if (sheetAtStart && curSheet === sheetAtStart && !document.getElementById("sheet").hidden) sheetAtStart();
+      lockActs(false); setCmdState(okText, "ok");
+      return;
+    }
+    if (ok && d.message) setCmdState(d.message + "...");
+    if (Date.now() - started > 120000) { clearInterval(cmdPoll); lockActs(false); setCmdState("לא התקבל אישור מהמחשב בבית הספר.", "bad"); }
+  }, 1000);
+}
+const CLOSE_ROW = `<div class="ann-hint" id="cmd-state"></div><div class="row"><button class="ghost" onclick="closeSheet()">סגירה</button></div>`;
+
+// ---- מצב המערכת (רמזור)
+function statusSheet() {
+  curSheet = statusSheet;
+  openSheet(`<h3>מצב המערכת</h3><p>עכשיו: <b>${esc(systemState(new Date()).text)}</b></p>
+    <div class="acts">
+      <button class="act go" onclick="setSystem('enabled')">פעיל - הצלצולים מתנגנים לפי הלוח</button>
+      <button class="act warn" onclick="setSystem('today')">מושבת להיום בלבד (מחר חוזר לבד)</button>
+      <button class="act stop" onclick="setSystem('indefinite')">מושבת עד הפעלה ידנית</button>
+    </div>${CLOSE_ROW}`);
+}
+function setSystem(mode) {
+  if (mode !== "enabled" && !confirm(mode === "today" ? "להשבית את הצלצולים להיום?" : "להשבית את הצלצולים עד שמישהו יפעיל אותם שוב?")) return;
+  sendCommand("system", { mode }, { enabled: "המערכת פעילה", today: "הצלצולים מושבתים להיום", indefinite: "הצלצולים מושבתים עד הפעלה ידנית" }[mode]);
+}
+
+// ---- צלצול ידני
+function bellSheet() {
+  curSheet = null;
+  openSheet(`<h3>צלצול ידני</h3><p>משמיע את הצלצול הרגיל ברמקולים של בית הספר, כמה שניות אחרי הלחיצה.</p>
+    <div class="acts"><button class="act go" onclick="sendCommand('test_sound', {}, 'הצלצול מושמע ברמקולים')">השמעת צלצול</button>
+    <button class="act" onclick="sendCommand('test_sound_stop', {}, 'הצלצול נעצר')">עצירת הצלצול</button></div>${CLOSE_ROW}`);
+}
+
+// ---- יום ללא צלצולים
+const ddmmIso = iso => iso.slice(8, 10) + "/" + iso.slice(5, 7);
+function silentSheet() {
+  curSheet = silentSheet;
+  const today = isoDate(new Date());
+  const list = ((board && board.special_dates) || []).filter(x => (x.end_date || x.date) >= today);
+  openSheet(`<h3>יום ללא צלצולים</h3><p>בימים האלה הלוח לא מתנגן. צלצול ידני וכריזה ממשיכים לעבוד.</p>
+    ${list.length ? `<div class="list">${list.map(x => `<div class="li"><span>${esc(x.label)} · ${ddmmIso(x.date)}${x.end_date && x.end_date !== x.date ? "–" + ddmmIso(x.end_date) : ""}</span>
+      <button class="ghost mini act" onclick="sendCommand('silent_day_remove', { sid: '${esc(x.id)}' }, 'היום הוסר מהרשימה')">ביטול</button></div>`).join("")}</div>` : ""}
+    <label class="lbl">הוספה</label><input id="sd-label" placeholder="תיאור, למשל: טיול שנתי">
+    <div class="seg" onchange="document.getElementById('sd-dates').hidden = document.querySelector('input[name=sd-when]:checked').value !== 'date'">
+      <label><input type="radio" name="sd-when" value="today" checked> היום</label><label><input type="radio" name="sd-when" value="tomorrow"> מחר</label>
+      <label><input type="radio" name="sd-when" value="date"> תאריכים</label></div>
+    <div id="sd-dates" hidden><label class="lbl">מתאריך / עד תאריך</label><div class="row"><input type="date" id="sd-from" value="${today}"><input type="date" id="sd-to" value="${today}"></div></div>
+    <div class="ann-hint" id="cmd-state"></div>
+    <div class="row"><button class="ghost" onclick="closeSheet()">סגירה</button><button class="primary act" onclick="silentAdd()">הוספה</button></div>`);
+}
+function silentAdd() {
+  const when = document.querySelector("input[name=sd-when]:checked").value;
+  const p = { label: document.getElementById("sd-label").value.trim(), date: when };
+  if (when === "date") {
+    const f = document.getElementById("sd-from").value, t = document.getElementById("sd-to").value || f;
+    if (!f) return setCmdState("יש לבחור תאריך", "bad");
+    if (t < f) return setCmdState("תאריך הסיום לפני תאריך ההתחלה", "bad");
+    p.date = f; p.end_date = t;
+  }
+  sendCommand("silent_day_add", p, "נוסף יום ללא צלצולים");
+}
+
+// ---- אירוע: השבתה להיום, הפעלה / השבתה קבועה, שינוי שעה (רק להיום או קבוע, עם בחירת ימים)
+function eventSheet(di, uid) {
+  const ev = findEv(di, uid);
+  if (!ev) { closeSheet(); return; }
+  curSheet = () => eventSheet(di, uid);
+  const now = new Date(), isToday = di === now.getDay(), iso = isoDate(now);
+  const skipped = isToday && ev.skip_date === iso, off = ev.enabled === false, b = baseOf(ev);
+  const q = (fields, ok, cls, label) => `<button class="act ${cls}" onclick='evQuick(${di}, "${esc(uid)}", ${JSON.stringify(fields)}, "${ok}")'>${label}</button>`;
+  let acts = "";
+  if (isToday && !off) acts += skipped ? q({ skip_date: null }, "האירוע חזר לפעילות היום", "go", "החזרת האירוע הזה לפעילות היום")
+                                       : q({ skip_date: "today" }, "האירוע מושבת היום", "warn", "השבתת האירוע הזה היום בלבד (מחר יחזור לפעול)");
+  acts += off ? `<button class="act go" onclick='evScope(${di}, "${esc(uid)}", {"enabled": true}, false, "האירוע הופעל")'>הפעלת האירוע הזה מחדש</button>`
+              : `<button class="act stop" onclick='evScope(${di}, "${esc(uid)}", {"enabled": false}, false, "האירוע הושבת")'>השבתת האירוע הזה לצמיתות (כל שבוע)</button>`;
+  if (ev._base) acts += q({ today_only: null }, "השינוי להיום בוטל", "", `ביטול השינוי להיום (חזרה ל-${shortT(b.time)})`);
+  const state = off ? "לא פעיל" : skipped ? "מושבת היום" : "פעיל";
+  openSheet(`<h3>${esc(ev.label || KIND[ev.type] || "אירוע")}</h3>
+    <p>יום ${DAY_HEB[di]} · ${shortT(ev.time)} · ${KIND[ev.type] || ""} · <b>${state}</b>${ev._base ? " · שינוי להיום בלבד" : ""}</p>
+    <div class="act-head">הפעולות כאן חלות רק על האירוע הזה, לא על כל המערכת:</div>
+    <div class="acts">${acts}</div>
+    <label class="lbl">שינוי שעה</label>
+    <div class="row"><input type="time" id="ev-time" value="${shortT(ev.time)}" step="60" dir="ltr"><button class="primary act" style="flex:0 0 auto" onclick='evTime(${di}, "${esc(uid)}")'>שינוי</button></div>
+    <hr>${detailsForm(ev)}
+    <button class="primary act" style="width:100%" onclick='evDetails(${di}, "${esc(uid)}")'>שמירת הפרטים</button>
+    ${CLOSE_ROW}`);
+}
+// עריכת פרטים: תיאור, קובץ שמע (מהקבצים שבמחשב בית הספר או הקלטה שמורה) ועוצמה
+function detailsForm(ev) {
+  const cur = assets.events[ev.uid] || {}, sound = ev.type !== "Message";
+  let html = `<label class="lbl">תיאור</label><input id="ev-label" maxlength="80" value="${esc(ev.label || "")}">`;
+  if (!sound) return html;
+  const opts = (assets.audio || []).map(a => ({ value: a.value, text: a.folder ? `תיקייה: ${a.value}` : a.value }))
+    .concat((assets.recordings || []).map(r => ({ value: r.value, text: `הקלטה: ${r.name} (${Math.round(r.seconds)} שנ')` })));
+  const curAudio = cur.audio || "", known = opts.some(o => o.value === curAudio);
+  const name = curAudio.replace(/\\/g, "/").split("/").pop();
+  html += `<label class="lbl">קובץ שמע</label><select id="ev-audio">` +
+    (curAudio && !known ? `<option value="" selected>${esc(name)} (נוכחי)</option>` : "") +
+    opts.map(o => `<option value="${esc(o.value)}"${o.value === curAudio ? " selected" : ""}>${esc(o.text)}</option>`).join("") + `</select>`;
+  const vol = Number.isFinite(cur.volume) ? cur.volume : 85;
+  html += `<label class="lbl">עוצמה</label><div class="vol-line"><input type="range" id="ev-vol" min="0" max="100" value="${vol}"
+    oninput="document.getElementById('ev-vol-v').textContent = this.value + '%'"><b id="ev-vol-v">${vol}%</b></div>`;
+  return html;
+}
+function evDetails(di, uid) {
+  const ev = findEv(di, uid);
+  if (!ev) return;
+  const cur = assets.events[uid] || {}, fields = {};
+  const label = document.getElementById("ev-label").value.trim();
+  if (!label) return setCmdState("יש להזין תיאור", "bad");
+  if (label !== (ev.label || "")) fields.label = label;
+  const a = document.getElementById("ev-audio"), v = document.getElementById("ev-vol");
+  if (a && a.value && a.value !== (cur.audio || "")) fields.audio = a.value;
+  if (v && +v.value !== (Number.isFinite(cur.volume) ? cur.volume : 85)) fields.volume = +v.value;
+  if (!Object.keys(fields).length) return setCmdState("לא שונה דבר", "bad");
+  evScope(di, uid, fields, di === new Date().getDay(), "הפרטים עודכנו");
+}
+function evQuick(di, uid, fields, okText, scope) {
+  const p = { day: DAY_ORDER[di], uid, fields };
+  if (scope === "today") p.scope = "today";
+  sendCommand("event_quick", p, okText);
+}
+function evTime(di, uid) {
+  const ev = findEv(di, uid), v = document.getElementById("ev-time").value;
+  if (!/^\d{2}:\d{2}$/.test(v)) return setCmdState("שעה לא תקינה", "bad");
+  if (v === shortT(ev.time)) return setCmdState("זו כבר השעה של האירוע", "bad");
+  evScope(di, uid, { time: v + ":00" }, di === new Date().getDay(), `השעה שונתה ל-${v}`);
+}
+let scopeCtx = null;
+function evScope(di, uid, fields, allowToday, okText) {
+  const ev = findEv(di, uid);
+  if (!ev) return;
+  const tw = twinsOf(di, ev);
+  if (!allowToday && !tw.length) return evQuick(di, uid, fields, okText);
+  scopeCtx = { di, uid, fields, okText };
+  openSheet(`<h3>${allowToday ? "רק להיום או קבוע?" : "באילו ימים?"}</h3>
+    <p>"${esc(baseOf(ev).label || "")}" בשעה ${shortT(baseOf(ev).time)}, יום ${DAY_HEB[di]}.</p>
+    ${tw.length ? `<div class="days-pick" id="sc-days"><span class="lbl">שינוי קבוע יחול גם על אותו אירוע בימים המסומנים:</span>${daysPicker(tw, () => true)}</div>` : ""}
+    <div class="acts">
+      ${allowToday ? `<button class="act warn" onclick="scopeApply(true)">רק להיום (מחר חוזר למה שהיה)</button>` : ""}
+      <button class="act main" onclick="scopeApply(false)">${tw.length ? "קבוע, גם בימים המסומנים" : "קבוע"}</button>
+    </div>
+    <div class="ann-hint" id="cmd-state"></div>
+    <div class="row"><button class="ghost" onclick='eventSheet(${di}, "${esc(uid)}")'>חזרה</button></div>`);
+  curSheet = () => eventSheet(di, uid);        // אחרי הביצוע חוזרים לחלון האירוע
+}
+function scopeApply(todayOnly) {
+  const c = scopeCtx;
+  if (todayOnly) return evQuick(c.di, c.uid, c.fields, c.okText + " (להיום בלבד)", "today");
+  const box = document.getElementById("sc-days"), more = box ? pickedDays(box) : [];
+  if (!more.length) return evQuick(c.di, c.uid, c.fields, c.okText);
+  const items = [{ day: DAY_ORDER[c.di], uid: c.uid, fields: c.fields }].concat(more.map(t => ({ day: t.day, uid: t.uid, fields: c.fields })));
+  sendCommand("events_quick", { items }, `${c.okText} (${items.length} ימים)`);
+}
+
+// ---- הודעה מוקלטת: הקלטה בטלפון, נשמרת במחשב בבית הספר כאירוע "קול" לשעה שבוחרים (חד-פעמי או קבוע)
+let voState = "idle", voTimer = null, voData = null;
+function stopAllRec() {
+  clearInterval(voTimer); clearInterval(typeof annTimer === "undefined" ? 0 : annTimer);
+  if (voState === "recording" || (typeof annMode !== "undefined" && annMode === "recording")) MicRec.cancel();
+  voState = "idle";
+  if (typeof annMode !== "undefined" && annMode === "recording") annMode = "idle";
+}
+// ---- הוספת אירוע: כל הסוגים (צלצול, מוסיקה, תרגיל, הודעה מוקלטת, הודעה כתובה)
+const ADD_TYPES = [["Bell", "צלצול"], ["Music", "מוסיקה"], ["Exercise", "תרגיל"], ["Voice", "הודעה מוקלטת (קול)"], ["Message", "הודעה כתובה (בלי צליל)"]];
+function audioOptions(type) {
+  const files = (assets.audio || []).filter(a => !a.folder).map(a => ({ value: a.value, text: a.value }));
+  const folders = (assets.audio || []).filter(a => a.folder).map(a => ({ value: a.value, text: `תיקייה: ${a.value}` }));
+  const recs = (assets.recordings || []).map(r => ({ value: r.value, text: `הקלטה: ${r.name}` }));
+  const list = type === "Music" ? folders.concat(files) : files.concat(recs, folders);
+  const pick = type === "Bell" ? (list.find(o => /bell|צלצול/i.test(o.value)) || list[0]) : list[0];
+  return list.map(o => `<option value="${esc(o.value)}"${pick && o.value === pick.value ? " selected" : ""}>${esc(o.text)}</option>`).join("");
+}
+function addType() {
+  const t = document.getElementById("ad-type").value, sound = t !== "Message", voice = t === "Voice";
+  const show = (id, on) => { document.getElementById(id).hidden = !on; };
+  show("ad-file", sound && !voice); show("ad-dur", t === "Bell" || t === "Exercise"); show("ad-end", t === "Music");
+  show("ad-msg", t === "Message"); show("ad-vol", sound); show("ad-voice", voice);
+  if (sound && !voice) document.getElementById("ad-audio").innerHTML = audioOptions(t);
+  if (!voice && voState === "recording") { clearInterval(voTimer); MicRec.cancel(); voState = "idle"; }
+  if (voice) voSource(); else document.getElementById("vo-send").disabled = false;
+}
+async function addSheet() {
+  voData = null;
+  await loadAssets();
+  const t = new Date(Date.now() + 10 * 60000), sd = selDay === null ? new Date().getDay() : selDay, e = new Date(t.getTime() + 10 * 60000);
+  openSheet(`<h3>הוספת אירוע</h3>
+    <label class="lbl">סוג</label><select id="ad-type" onchange="addType()">${ADD_TYPES.map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select>
+    <label class="lbl">תיאור</label><input id="vo-label" maxlength="80" placeholder="למשל: הפסקה גדולה">
+    <label class="lbl">ימים</label><div class="days-pick" id="vo-days">${daysPicker(DAY_ORDER.map(d => ({ day: d })), x => x.day === DAY_ORDER[sd])}</div>
+    <label class="lbl">שעה</label><input type="time" id="vo-time" value="${pad2(t.getHours())}:${pad2(t.getMinutes())}" step="60" dir="ltr">
+    <div id="ad-end" hidden><label class="lbl">שעת סיום</label><input type="time" id="ad-end-t" value="${pad2(e.getHours())}:${pad2(e.getMinutes())}" step="60" dir="ltr"></div>
+    <div id="ad-file"><label class="lbl">קובץ שמע</label><select id="ad-audio"></select></div>
+    <div id="ad-dur"><label class="lbl">משך (שניות)</label><input type="number" id="ad-dur-s" min="1" max="3600" value="10" inputmode="numeric"></div>
+    <div id="ad-msg" hidden><label class="lbl">תוכן ההודעה</label><textarea id="ad-msg-body" rows="3"></textarea>
+      <div class="seg"><label><input type="radio" name="ad-disp" value="board" checked> קובייה בלוח</label><label><input type="radio" name="ad-disp" value="ticker"> שורה רצה</label></div></div>
+    <div id="ad-vol"><label class="lbl">עוצמה</label><div class="vol-line"><input type="range" id="ad-vol-r" min="0" max="100" value="85"
+      oninput="document.getElementById('ad-vol-v').textContent = this.value + '%'"><b id="ad-vol-v">85%</b></div></div>
+    <div id="ad-voice" hidden>
+    <div class="seg"><label><input type="radio" name="vo-once" value="1" checked> חד-פעמי (אחרי ההשמעה עובר ל"לא פעיל")</label>
+      <label><input type="radio" name="vo-once" value="0"> קבוע (כל שבוע)</label></div>
+    <div class="seg" onchange="voSource()"><label><input type="radio" name="vo-src" value="new" checked> הקלטה חדשה</label>
+      <label><input type="radio" name="vo-src" value="saved"${(assets.recordings || []).length ? "" : " disabled"}> הקלטה שמורה${(assets.recordings || []).length ? "" : " (אין עדיין)"}</label></div>
+    <div id="vo-saved" hidden><select id="vo-rec" onchange="voSource()">${(assets.recordings || []).map(r =>
+      `<option value="${esc(r.value)}">${esc(r.name)} (${Math.round(r.seconds)} שנ')</option>`).join("")}</select></div>
+    <div class="ann-stage small" id="vo-new"><button type="button" class="ann-btn" id="vo-btn" onclick="voTap()" aria-label="הקלטה">${MIC_SVG}${STOP_SVG}</button>
+      ${WAVE.replace('class="wave"', 'class="wave" id="vo-wave"')}<div class="ann-hint" id="vo-hint">הקישו על הכפתור כדי להקליט (עד 120 שניות).</div></div>
+    </div>
+    <div class="ann-hint" id="cmd-state"></div>
+    <div class="row"><button class="ghost" onclick="closeSheet()">סגירה</button><button class="primary act" id="vo-send" onclick="addSend()">הוספה</button></div>`);
+  curSheet = null;
+  addType();
+}
+function addSend() {
+  const t = document.getElementById("ad-type").value;
+  if (t === "Voice") return voSend();
+  const days = pickedDays(document.getElementById("vo-days")).map(x => x.day), time = document.getElementById("vo-time").value;
+  if (!days.length) return setCmdState("יש לבחור לפחות יום אחד", "bad");
+  if (!/^\d{2}:\d{2}$/.test(time)) return setCmdState("יש לבחור שעה", "bad");
+  const p = { type: t, label: document.getElementById("vo-label").value.trim(), days, time: time + ":00" };
+  if (t === "Message") {
+    p.msg_body = document.getElementById("ad-msg-body").value.trim();
+    p.msg_display = document.querySelector("input[name=ad-disp]:checked").value;
+    if (!p.label && !p.msg_body) return setCmdState("יש לכתוב את ההודעה", "bad");
+  } else {
+    p.audio = document.getElementById("ad-audio").value;
+    if (!p.audio) return setCmdState("אין קובצי שמע במחשב בית הספר", "bad");
+    p.volume = +document.getElementById("ad-vol-r").value;
+    if (t === "Music") {
+      const end = document.getElementById("ad-end-t").value, dur = tsec(end + ":00") - tsec(time + ":00");
+      if (!/^\d{2}:\d{2}$/.test(end) || dur <= 0) return setCmdState("שעת הסיום צריכה להיות אחרי שעת ההתחלה", "bad");
+      p.duration_seconds = dur;
+    } else {
+      p.duration_seconds = parseInt(document.getElementById("ad-dur-s").value, 10);
+      if (!(p.duration_seconds >= 1 && p.duration_seconds <= 3600)) return setCmdState("משך לא תקין (1-3600 שניות)", "bad");
+    }
+  }
+  sendCommand("event_add", p, `האירוע נוסף ללוח (${time})`);
+}
+function voSaved() { const r = document.querySelector("input[name=vo-src]:checked"); return !!r && r.value === "saved"; }
+function voSource() {
+  const saved = voSaved();
+  document.getElementById("vo-saved").hidden = !saved;
+  document.getElementById("vo-new").hidden = saved;
+  if (saved && voState === "recording") { clearInterval(voTimer); MicRec.cancel(); voState = "idle"; }
+  document.getElementById("vo-send").disabled = saved ? !document.getElementById("vo-rec").value : (!voData || voState !== "idle");
+}
+function voView(state, text) {
+  voState = state;
+  const btn = document.getElementById("vo-btn"), wave = document.getElementById("vo-wave");
+  if (!btn) return;
+  btn.classList.toggle("on", state === "recording"); btn.classList.toggle("busy", state === "starting");
+  wave.hidden = state !== "recording"; wave.classList.remove("live");
+  document.getElementById("vo-hint").textContent = text || "";
+  document.getElementById("vo-send").disabled = !voData || state !== "idle";
+}
+async function voTap() {
+  if (voState === "recording") return voStop();
+  if (voState !== "idle") return;
+  if (!MicRec.supported()) return voView("idle", "הדפדפן הזה לא מאפשר הקלטה מהמיקרופון.");
+  voView("starting", "מכין מיקרופון...");
+  try { await MicRec.start(); }
+  catch (e) { return voView("idle", e && (e.name === "NotAllowedError" || e.name === "SecurityError") ? "אין הרשאה למיקרופון. יש לאשר אותו בהגדרות הדפדפן." : "לא נמצא מיקרופון במכשיר."); }
+  if (!document.getElementById("vo-btn")) { MicRec.cancel(); voState = "idle"; return; }
+  voData = null; voView("recording", "מקליט 0:00 · הקשה מסיימת");
+  voTimer = setInterval(() => {
+    const sec = MicRec.elapsed(), h = document.getElementById("vo-hint");
+    if (h) h.textContent = `מקליט ${Math.floor(sec / 60)}:${pad2(Math.floor(sec % 60))} · הקשה מסיימת`;
+    waveLive(document.getElementById("vo-wave"), MicRec.level());
+    if (sec >= 120) voStop();
+  }, 120);
+}
+function voStop() {
+  if (voState !== "recording") return;
+  clearInterval(voTimer);
+  const rec = MicRec.stop();
+  if (!rec || rec.seconds < 0.7) { voState = "idle"; return voView("idle", "ההקלטה קצרה מדי. הקישו שוב ודברו."); }
+  voData = rec; voState = "idle";
+  voView("idle", `ההקלטה מוכנה (${Math.round(rec.seconds)} שניות). הקשה על הכפתור מקליטה מחדש.`);
+}
+async function voSend() {
+  if (voSaved()) {
+    const days = pickedDays(document.getElementById("vo-days")).map(t => t.day), time = document.getElementById("vo-time").value;
+    const sel = document.getElementById("vo-rec"), rec = (assets.recordings || []).find(r => r.value === sel.value);
+    if (!rec) return setCmdState("יש לבחור הקלטה", "bad");
+    if (!days.length) return setCmdState("יש לבחור לפחות יום אחד", "bad");
+    if (!/^\d{2}:\d{2}$/.test(time)) return setCmdState("יש לבחור שעה", "bad");
+    const once = document.querySelector("input[name=vo-once]:checked").value === "1";
+    return sendCommand("voice_add", { label: document.getElementById("vo-label").value.trim() || rec.name, days, time: time + ":00", once, audio: rec.value,
+      volume: +document.getElementById("ad-vol-r").value },
+      `ההודעה נוספה ללוח (${once ? "חד-פעמי" : "קבוע"}, ${time})`);
+  }
+  if (!voData) return;
+  const days = pickedDays(document.getElementById("vo-days")).map(t => t.day), time = document.getElementById("vo-time").value;
+  if (!days.length) return setCmdState("יש לבחור לפחות יום אחד", "bad");
+  if (!/^\d{2}:\d{2}$/.test(time)) return setCmdState("יש לבחור שעה", "bad");
+  const p = { label: document.getElementById("vo-label").value.trim(), days, time: time + ":00",
+              once: document.querySelector("input[name=vo-once]:checked").value === "1", volume: +document.getElementById("ad-vol-r").value };
+  setCmdState("שולח את ההקלטה..."); lockActs(true);
+  const r = await fetch("/api/app/" + encodeURIComponent(TOKEN) + "/voice?p=" + encodeURIComponent(JSON.stringify(p)),
+    { method: "POST", headers: { "Content-Type": "audio/wav" }, body: voData.blob, credentials: "same-origin" }).catch(() => null);
+  let d = {}; try { d = r ? await r.json() : {}; } catch (e) {}
+  if (!r || !r.ok || d.ok === false) { lockActs(false); lostLogin(r && r.status); return setCmdState(d.error || "השליחה נכשלה. בדקו את החיבור לאינטרנט.", "bad"); }
+  followCmd(d.id, `ההודעה נוספה ללוח (${p.once ? "חד-פעמי" : "קבוע"}, ${time})`);
 }
 
 const ml = document.createElement("link"); ml.rel = "manifest"; ml.href = location.pathname.replace(/\/$/, "") + "/manifest.json"; document.head.appendChild(ml);
 let lastMinute = -1;
 setInterval(() => { renderHeader(); const m = new Date().getMinutes(); if (m !== lastMinute) { lastMinute = m; if (board) renderBoard(); } }, 1000);
+(() => {      // הימים נצמדים מתחת לכותרת: גובה הכותרת משתנה (מסך, שעה, שם המוסד)
+  const h = document.querySelector("header"), set = () => document.documentElement.style.setProperty("--hdr", h.offsetHeight + "px");
+  set(); if (window.ResizeObserver) new ResizeObserver(set).observe(h); else window.addEventListener("resize", set);
+})();
+document.getElementById("main").addEventListener("click", e => {
+  const c = e.target.closest(".ev[data-u]");
+  if (c && editOn()) eventSheet(+c.dataset.d, c.dataset.u);
+});
 setInterval(load, 30000);
 setInterval(() => { if (me && !document.hidden) loadMe(); }, 60000);     // מורשה מחובר: שומר על קצב בדיקה מהיר במחשב בית הספר
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });

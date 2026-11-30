@@ -1350,6 +1350,22 @@
                 "uid": "1706f9b752e9",
                 "fade_in_s": 2.0,
                 "fade_out_s": 2.0
+            },
+            {
+                "duration_seconds": 60,
+                "enabled": true,
+                "label": "הודעת בדיקה",
+                "msg_body": "הודעת בדיקה. הודעה רצה",
+                "msg_display": "ticker",
+                "time": "17:12:00",
+                "type": "Message",
+                "fade_in_s": 2.0,
+                "fade_out_s": 2.0,
+                "msg_size": "normal",
+                "msg_color": "#1e2a3a",
+                "msg_bg": "#fff8d6",
+                "audio": "",
+                "uid": "0ed4bc39530a"
             }
         ],
         "Thursday": [
@@ -2049,13 +2065,13 @@
         "interface_language": "en",
         "license_key": "",
         "payment_status": "",
-        "audio_device": "אוזניות (Realtek(R) Audio)"
+        "audio_device": "אוזניות (Realtek(R) Audio) (2)"
     },
     "disabled_scope": null,
     "disabled_date": null,
     "appearance": {
-        "theme": "sunset",
-        "accent_color": "#9a3412",
+        "theme": "forest",
+        "accent_color": "#14532d",
         "font_size": "small"
     },
     "permissions": {

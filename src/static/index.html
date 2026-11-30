@@ -117,6 +117,11 @@
   .ann-btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #6d0c0c, 0 3px 6px rgba(0,0,0,.4), inset 0 2px 3px rgba(255,255,255,.5), inset 0 -4px 7px rgba(0,0,0,.4); }
   .ann-btn.on { transform: translateY(2px); animation: annGlow 1.2s ease-in-out infinite; }
   .ann-btn.on .ic-mic { display: none; } .ann-btn.on .ic-stop { display: block; }
+  /* השמעה (אחרי שההקלטה הסתיימה): ירוק רגוע בלי הבהוב - כדי שלא ייראה כמו הקלטה */
+  .ann-btn.playing { transform: translateY(2px); background: radial-gradient(circle at 32% 24%, #a5e8b4 0%, #2eaa57 36%, #1b7a3c 72%, #0f5527 100%);
+    box-shadow: 0 2px 0 #0b3f1d, 0 4px 8px rgba(0,0,0,.4), inset 0 2px 3px rgba(255,255,255,.55), inset 0 -4px 7px rgba(0,0,0,.3), 0 0 0 3px rgba(190,240,200,.9); }
+  .ann-btn.playing .ic-mic { display: none; } .ann-btn.playing .ic-stop { display: block; }
+  .wave.play { color: #2eaa57 !important; }
   .ann-btn.busy { filter: saturate(.6) brightness(.9); }
   .ann-btn:disabled { filter: grayscale(.75); opacity: .55; cursor: not-allowed; }
   @keyframes annGlow {
@@ -130,6 +135,17 @@
   .wave.live i { animation: none; transition: transform .12s; }
   @keyframes wv { 0%, 100% { transform: scaleY(.2); } 50% { transform: scaleY(1); } }
   @media (prefers-reduced-motion: reduce) { .ann-btn.on { animation: none; box-shadow: 0 0 0 4px rgba(255,214,102,.95), 0 0 18px 8px rgba(255,96,64,.8); } .wave i { animation: none; transform: scaleY(.6); } }
+  /* השמעה חוזרת של הכריזה האחרונה: עיגול ירוק קטן עם פליי, 20 שניות אחרי הכריזה */
+  .replay-btn { width: var(--rp, 30px); height: var(--rp, 30px); border-radius: 50%; border: 0; padding: 0; cursor: pointer; color: #fff; flex: 0 0 auto;
+    display: flex; align-items: center; justify-content: center; -webkit-tap-highlight-color: transparent;
+    background: radial-gradient(circle at 32% 24%, #a5e8b4 0%, #2eaa57 40%, #1b7a3c 78%, #0f5527 100%);
+    box-shadow: 0 3px 0 #0b3f1d, 0 5px 8px rgba(0,0,0,.35), inset 0 2px 2px rgba(255,255,255,.55); animation: rpIn .25s ease-out; }
+  .replay-btn svg { width: 58%; height: 58%; margin-inline-start: 2px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.4)); }
+  .replay-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #0b3f1d, 0 2px 4px rgba(0,0,0,.35); }
+  .replay-btn[hidden] { display: none; }
+  @keyframes rpIn { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  /* כפתור ההשמעה החוזרת יושב בפינת כפתור הכריזה, בלי להזיז את הכותרת */
+  .ann-wrap #btn-replay { position: absolute; z-index: 2; left: -12px; bottom: -8px; --rp: 26px; }
   .ann-wrap { position: relative; display: flex; align-items: center; margin-inline-end: 8px; }
   body.compact .ann-wrap { --ann: 36px; }
   .ann-pop { position: absolute; z-index: 60; top: calc(100% + 10px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
@@ -164,7 +180,11 @@
   .se-caption { text-align: center; font-size: 1.05rem; font-weight: 700; line-height: 1.2; white-space: nowrap; }
   .se-caption .countdown { font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: embed;
     background: rgba(255,255,255,0.2); border-radius: 6px; padding: 0 6px; }
-  .side-wrap.prev { opacity: 0.6; }
+  /* "אירוע הבא" בולט (כותרת צהבהבה, מסגרת וחלק לבן יותר), "אירוע קודם" חלש יותר */
+  .side-wrap.prev { opacity: 0.5; }
+  .side-wrap.prev .side-event { border-width: 1px; background: transparent; }
+  .side-wrap.next .se-caption { font-size: 1.15rem; font-weight: 800; color: #ffe08a; }
+  .side-wrap.next .side-event { border-color: #fff; background: rgba(255,255,255,0.18); box-shadow: 0 0 0 2px rgba(255,224,138,0.55); }
   .side-wrap.next.playing .side-event { border-color: #ffd27a; background: rgba(255,200,90,0.18); }
   .side-wrap.next.eod .side-event { border-color: rgba(255,255,255,0.8); background: rgba(255,255,255,0.16); }
   .se-time .eod-flag { font-size: 0.85em; }
@@ -381,6 +401,32 @@
   .browse-item.file { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .browse-item .test-btn { flex: 0 0 auto; }
   .browse-item.current > span::after { content: "  ← הנוכחי"; color: #1c7a34; font-weight: 700; }
+
+  /* ---- עורך השיר: חיתוך קטע ---- */
+  .modal.xwide { width: 820px; }
+  .ic-cut { width: 15px; height: 15px; vertical-align: -2px; fill: currentColor; }
+  .trim-wave { position: relative; height: 150px; margin-top: 4px; background: #f6f8fc; border: 1px solid #d6dbe2;
+    border-radius: 8px; overflow: hidden; direction: ltr; cursor: crosshair; user-select: none; touch-action: none; }
+  .trim-wave canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; }
+  .trim-sel { position: absolute; top: 0; bottom: 0; pointer-events: none;
+    box-shadow: 0 0 0 9999px rgba(246,248,252,0.72); }   /* מעמעם את כל מה שמחוץ לקטע */
+  .trim-cursor { position: absolute; top: 0; bottom: 0; width: 2px; background: #e8590c; pointer-events: none; }
+  .trim-handle { position: absolute; top: 0; bottom: 0; width: 14px; margin-left: -7px; cursor: ew-resize; }
+  .trim-handle::before { content: ""; position: absolute; top: 0; bottom: 0; left: 6px; width: 2px; background: var(--accent-1); }
+  .trim-handle::after { content: ""; position: absolute; top: 50%; margin-top: -11px; left: 1px; width: 12px; height: 22px;
+    border-radius: 3px; background: var(--accent-1); box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
+  .trim-msg { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center;
+    justify-content: center; text-align: center; color: #7b8495; font-size: 0.88rem; padding: 0 14px; direction: rtl;
+    pointer-events: none; }
+  .trim-msg[hidden] { display: none; }     /* בלי זה display:flex גובר על hidden וההודעה הריקה חוסמת את הידיות */
+  .trim-bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .trim-pos { font-variant-numeric: tabular-nums; direction: ltr; font-weight: 700; color: var(--accent-1);
+    background: #f4f6fa; border-radius: 7px; padding: 5px 9px; font-size: 0.9rem; }
+  .trim-mark { direction: ltr; text-align: center; font-variant-numeric: tabular-nums; font-weight: 700; }
+  .clip-list { max-height: 120px; overflow-y: auto; border: 1px solid #e2e6ec; border-radius: 8px; }
+  .clip-item { display: flex; align-items: center; gap: 8px; padding: 5px 9px; border-bottom: 1px solid #f1f3f6; font-size: 0.85rem; }
+  .clip-item:last-child { border-bottom: none; }
+  .clip-item .nm { flex: 1; direction: ltr; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .browse-current { background: #eef3fb; border-radius: 7px; padding: 6px 10px; margin-bottom: 8px; font-size: 0.85rem; }
   .browse-current.missing { background: #fde8e8; color: #a5202a; }
   .browse-current b { direction: ltr; unicode-bidi: embed; }
@@ -627,7 +673,8 @@
   </div>
   <div class="hdr-side hdr-left">
     <div class="ann-wrap">
-      <button type="button" class="ann-btn" id="btn-announce" aria-label="כריזה" title="כריזה: לחיצה מתחילה הקלטה, לחיצה נוספת משדרת ברמקולים"><svg class="ic-mic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg><svg class="ic-stop" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></button>
+      <button type="button" class="ann-btn" id="btn-announce" aria-label="כריזה" title="כריזה: לחיצה מתחילה הקלטה, לחיצה נוספת משדרת ברמקולים"><svg class="ic-mic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 11v2h4v-2h-4zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6c-.4-.53-.8-1.07-1.2-1.6-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.07 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1v4h2v-4h1l5 3V6L8 9H4zm11.5 3c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34z"/></svg><svg class="ic-stop" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg></button>
+      <button type="button" class="replay-btn" id="btn-replay" hidden aria-label="השמעה חוזרת של הכריזה האחרונה" title="השמעה חוזרת של הכריזה האחרונה"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg></button>
       <div class="ann-pop" id="ann-pop" hidden><span class="wave" id="ann-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span id="announce-text"></span><button type="button" class="ann-cancel" id="ann-cancel">ביטול</button></div>
     </div>
     <div class="hdr-buttons">
@@ -649,6 +696,7 @@
   <button class="btn-ghost" onclick="doRedo()"><span class="flip-x">↩️</span> החזר פעולה</button>
   <button class="btn-ghost" onclick="openHistory()">🕘 היסטוריה</button>
   <button class="btn-ghost" onclick="openBulk()">✏️ שינוי גורף</button>
+  <button class="btn-ghost" id="btn-trim" onclick="openTrim('', false)" title="חיתוך קטע מתוך שיר: בחירת נקודת התחלה וסיום ושמירה כקטע חדש"><svg class="ic-cut" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.64 7.64a3 3 0 1 0-1.41 1.41L10.59 11l-2.36 2.36a3 3 0 1 0 1.41 1.41L12 12.41l5.5 5.5 1.5-1.5-8.95-8.95zM6 7a1 1 0 1 1 2 0 1 1 0 0 1-2 0zm0 10a1 1 0 1 1 2 0 1 1 0 0 1-2 0zm11.5-11L13 10.5l1.5 1.5L19 7.5z"/></svg> חיתוך שיר</button>
   <button class="btn-ghost" id="btn-toggle-disabled" onclick="toggleShowDisabled()">👁 הצג לא-פעילים</button>
   <button class="btn-ghost" onclick="openSchedulesTab()">📅 לוחות</button>
   <button class="btn-ghost" onclick="openSettings()">⚙️ הגדרות</button>
@@ -729,6 +777,7 @@
       <div class="audio-row">
         <input type="text" id="f-audio">
         <button type="button" class="btn-ghost" onclick="browseForModal()">📂 Browse</button>
+        <button type="button" class="btn-ghost" onclick="trimForModal()" title="חיתוך קטע מתוך הקובץ ושמירתו כקטע חדש"><svg class="ic-cut" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.64 7.64a3 3 0 1 0-1.41 1.41L10.59 11l-2.36 2.36a3 3 0 1 0 1.41 1.41L12 12.41l5.5 5.5 1.5-1.5-8.95-8.95zM6 7a1 1 0 1 1 2 0 1 1 0 0 1-2 0zm0 10a1 1 0 1 1 2 0 1 1 0 0 1-2 0zm11.5-11L13 10.5l1.5 1.5L19 7.5z"/></svg> חיתוך</button>
         <button type="button" class="btn-ghost test-btn" onclick="testSound(document.getElementById('f-audio').value, parseInt(document.getElementById('f-volume-num').value, 10))" title="השמעת הקובץ ברמקולים לבדיקה. לחיצה נוספת עוצרת">▶ בדיקה</button>
       </div>
     </div>
@@ -744,7 +793,11 @@
       </div>
       <div class="field">
         <label>או הקלטה שמורה</label>
-        <select id="f-recordings" onchange="pickRecording(this.value)"><option value="">בחירת הקלטה שמורה...</option></select>
+        <div class="audio-row">
+          <select id="f-recordings" onchange="pickRecording(this.value)" style="flex:1"><option value="">בחירת הקלטה שמורה...</option></select>
+          <button type="button" class="btn-ghost" id="rec-ren" onclick="renameRecording()" title="שינוי שם ההקלטה שנבחרה" disabled>✏️ שינוי שם</button>
+          <button type="button" class="btn-ghost" id="rec-del" onclick="deleteRecording()" title="מחיקת ההקלטה שנבחרה" disabled>🗑 מחיקה</button>
+        </div>
       </div>
       <div class="field">
         <label>מתי להשמיע</label>
@@ -818,6 +871,57 @@
     <div class="modal-actions">
       <button class="btn-primary" onclick="applyBulk()">המשך</button>
       <button class="btn-cancel" onclick="closeBulk()">ביטול</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= עורך השיר: חיתוך קטע מתוך קובץ שמע ================= -->
+<div class="overlay hidden" id="trim-overlay" data-close="closeTrim">
+  <div class="modal xwide">
+    <button class="close-x" onclick="closeTrim()">✕</button>
+    <h3>חיתוך קטע מתוך שיר</h3>
+    <div class="field">
+      <label>הקובץ לחיתוך (המקור לא משתנה - נשמר קטע חדש)</label>
+      <div class="audio-row">
+        <input type="text" id="t-source" readonly placeholder="לא נבחר קובץ">
+        <button type="button" class="btn-ghost" onclick="trimPickSource()">📂 בחירת קובץ</button>
+      </div>
+    </div>
+    <div class="trim-wave" id="t-wave-box">
+      <canvas id="t-wave"></canvas>
+      <div class="trim-sel" id="t-sel" hidden></div>
+      <div class="trim-handle" id="t-h-start" data-h="start" hidden></div>
+      <div class="trim-handle" id="t-h-end" data-h="end" hidden></div>
+      <div class="trim-cursor" id="t-cursor" hidden></div>
+      <div class="trim-msg" id="t-msg">בחרו קובץ כדי להתחיל. לחיצה על גרף הגלים מדלגת לנקודה, וגרירת הידיות קובעת את הקטע.</div>
+    </div>
+    <div class="trim-bar">
+      <button type="button" class="btn-ghost" id="t-play" onclick="trimPlayPause()">▶ נגן</button>
+      <button type="button" class="btn-ghost" id="t-play-sel" onclick="trimPlaySelection()">▶ נגן את הקטע</button>
+      <span class="trim-pos" id="t-pos">0:00.0</span>
+      <button type="button" class="btn-ghost btn-small" onclick="trimSetMark('start')">קבע התחלה כאן</button>
+      <button type="button" class="btn-ghost btn-small" onclick="trimSetMark('end')">קבע סיום כאן</button>
+    </div>
+    <div class="row3" style="margin-top:10px;">
+      <div class="field"><label>נקודת התחלה (דקות:שניות)</label>
+        <input type="text" class="trim-mark" id="t-start" onchange="trimMarkTyped('start')"></div>
+      <div class="field"><label>נקודת סיום</label>
+        <input type="text" class="trim-mark" id="t-end" onchange="trimMarkTyped('end')"></div>
+      <div class="field"><label>אורך הקטע</label><div class="total-box" id="t-len">0 שניות</div></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label>Fade In (שניות)</label><input type="number" id="t-fadein" min="0" max="30" step="0.5" value="0"></div>
+      <div class="field"><label>Fade Out (שניות)</label><input type="number" id="t-fadeout" min="0" max="30" step="0.5" value="0"></div>
+    </div>
+    <div class="hint" style="margin-top:-4px">הדעיכות נשמרות על האירוע (כמו היום) ולא נשרפות לתוך הקובץ, כדי שלא תהיה דעיכה כפולה. כאן הן נשמעות בתצוגה המקדימה.</div>
+    <div class="field"><label>שם הקטע</label><input type="text" id="t-name" placeholder="לדוגמה: שיר הפסקה - פזמון"></div>
+    <div class="modal-actions">
+      <button class="btn-save" id="t-save" onclick="trimSave()">💾 חתוך ושמור</button>
+      <button class="btn-cancel" onclick="closeTrim()">ביטול</button>
+    </div>
+    <div class="field" style="margin-top:14px;">
+      <label>קטעים שנחתכו (audio/Clips)</label>
+      <div class="clip-list" id="t-clips"></div>
     </div>
   </div>
 </div>
@@ -952,7 +1056,8 @@
     </div>
 
     <div class="settings-pane" id="tab-audio">
-      <div class="field"><label>התקן פלט שמע (של המחשב שמריץ את main.py)</label><select id="s-audio-device"></select></div>
+      <div class="field"><label>התקן פלט שמע (של המחשב שמריץ את main.py)</label><select id="s-audio-device"></select>
+        <div class="hint" id="s-audio-active"></div></div>
       <hr>
       <label style="font-size:0.85rem;color:#555;">ערכת נושא</label>
       <div class="theme-grid" id="theme-grid"></div>
@@ -1007,7 +1112,7 @@
 <div class="toast" id="toast"></div>
 
 <script>
-const CLIENT_VERSION = "2026.11.16-3";   // חייב להתאים ל-SERVER_VERSION ב-web_server.py
+const CLIENT_VERSION = "2026.11.29-1";   // חייב להתאים ל-SERVER_VERSION ב-web_server.py
 const RESTART_HINT = "יש לסגור את חלון הניהול ולהריץ שוב את start_all.bat (הוא עוצר את העותקים הישנים ומפעיל מחדש).";
 const DAY_ORDER = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 const DAY_HEB   = ["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];
@@ -1743,13 +1848,15 @@ function setAnnounce(state, text) {
   annState = state;
   const btn = document.getElementById("btn-announce"), wave = document.getElementById("ann-wave");
   const live = state === "recording" || state === "playing";
-  btn.classList.toggle("on", live);
+  btn.classList.toggle("on", state === "recording");
+  btn.classList.toggle("playing", state === "playing");
+  wave.classList.toggle("play", state === "playing");
   btn.classList.toggle("busy", state === "starting" || state === "sending");
   btn.title = { idle: "כריזה: לחיצה מתחילה הקלטה, לחיצה נוספת משדרת ברמקולים", recording: "עצירת ההקלטה ושידור ברמקולים", playing: "עצירת הכריזה" }[state] || "";
   document.getElementById("ann-pop").hidden = state === "idle";
   wave.hidden = !live; wave.classList.remove("live"); [...wave.children].forEach(b => { b.style.transform = ""; });
   document.getElementById("ann-cancel").hidden = state !== "recording";
-  document.getElementById("announce-text").textContent = text || { starting: "מכין מיקרופון...", sending: "שולח...", playing: "משודר ברמקולים · לחיצה עוצרת" }[state] || "";
+  document.getElementById("announce-text").textContent = text || { starting: "מכין מיקרופון...", sending: "שולח...", playing: "ההקלטה הסתיימה · משודר ברמקולים · לחיצה עוצרת" }[state] || "";
 }
 async function announceClick() {
   if (!requireEdit()) return;
@@ -1757,6 +1864,7 @@ async function announceClick() {
   if (annState === "playing") {
     clearTimeout(annPlayTimer); setAnnounce("idle");
     await api("/api/announce", "POST", { action: "stop" });
+    showReplay();
     return;
   }
   if (annState !== "idle") return;
@@ -1788,10 +1896,27 @@ async function announceFinish(cancel) {
   try { res = await fetch("/api/announce", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: rec.blob }); data = await res.json(); } catch (x) {}
   if (!res || !res.ok) { setAnnounce("idle"); showToast((data && data.error) || "הכריזה נכשלה"); return; }
   setAnnounce("playing");
-  annPlayTimer = setTimeout(() => setAnnounce("idle"), (Number(data.seconds) + 1.5) * 1000);
+  annPlayTimer = setTimeout(() => { setAnnounce("idle"); showReplay(); }, (Number(data.seconds) + 1.5) * 1000);
+}
+// אחרי שהכריזה הסתיימה: כפתור ירוק קטן שמשמיע אותה שוב, למשך 20 שניות
+let replayTimer = null;
+function showReplay() {
+  const b = document.getElementById("btn-replay");
+  b.hidden = false; clearTimeout(replayTimer);
+  replayTimer = setTimeout(() => { b.hidden = true; }, 20000);
+}
+async function announceReplay() {
+  if (!requireEdit() || annState !== "idle") return;
+  clearTimeout(replayTimer); document.getElementById("btn-replay").hidden = true;
+  setAnnounce("sending");
+  const { ok, data } = await api("/api/announce", "POST", { action: "replay" });
+  if (!ok) { setAnnounce("idle"); showToast((data && data.error) || "ההשמעה החוזרת נכשלה"); return; }
+  setAnnounce("playing");
+  annPlayTimer = setTimeout(() => { setAnnounce("idle"); showReplay(); }, (Number(data.seconds) + 1.5) * 1000);
 }
 (() => {
   document.getElementById("btn-announce").addEventListener("click", announceClick);
+  document.getElementById("btn-replay").addEventListener("click", announceReplay);
   document.getElementById("ann-cancel").addEventListener("click", () => announceFinish(true));
   document.addEventListener("keydown", e => { if (e.key === "Escape" && annState === "recording") announceFinish(true); });
   window.addEventListener("blur", () => announceFinish(true));       // החלון איבד פוקוס באמצע הקלטה - לא משדרים בלי כוונה
@@ -1851,13 +1976,51 @@ async function loadRecordings(selected) {
   sel.innerHTML = `<option value="">בחירת הקלטה שמורה...</option>` + recordingsList.map(r =>
     `<option value="${escapeHtml(r.value)}">${escapeHtml(r.name)} (${Math.round(r.seconds)} שנ')</option>`).join("");
   sel.value = recordingsList.some(r => r.value === cur) ? cur : "";
+  document.getElementById("rec-del").disabled = !sel.value;
+  document.getElementById("rec-ren").disabled = !sel.value;
+}
+async function renameRecording() {
+  if (!requireEdit()) return;
+  const value = document.getElementById("f-recordings").value, r = recordingsList.find(x => x.value === value);
+  if (!r) return;
+  const v = await showChoice("שינוי שם ההקלטה", `שם חדש להקלטה:<br><input type="text" id="rec-new-name" maxlength="60" style="width:100%;margin-top:8px" value="${escapeHtml(r.name)}">`, [
+    { label: "שמירה", value: "ok", cls: "btn-primary" }, { label: "ביטול", value: null, cls: "btn-cancel" }]);
+  if (!v) return;
+  const name = (document.getElementById("rec-new-name").value || "").trim();
+  if (!name) { showToast("יש להזין שם"); return; }
+  const { ok, data } = await api("/api/recordings/rename", "POST", { value, name });
+  if (!ok) { showToast((data && data.error) || "שינוי השם נכשל"); return; }
+  if (document.getElementById("f-audio").value === value) document.getElementById("f-audio").value = data.value;
+  await loadRecordings(data.value);
+  showToast(data.updated ? `השם שונה ועודכן ב-${data.updated} אירועים` : "השם שונה");
+  if (data.updated) fetchSchedule();
+}
+async function deleteRecording() {
+  if (!requireEdit()) return;
+  const sel = document.getElementById("f-recordings"), value = sel.value;
+  const r = recordingsList.find(x => x.value === value);
+  if (!r) return;
+  const v = await showChoice("מחיקת הקלטה", `למחוק את ההקלטה "<b>${escapeHtml(r.name)}</b>"?<br>לא ניתן לשחזר אותה אחרי המחיקה.`, [
+    { label: "🗑 מחיקה", value: "yes", cls: "btn-off" }, { label: "ביטול", value: null, cls: "btn-cancel" }]);
+  if (!v) return;
+  const { ok, data } = await api("/api/recordings/delete", "POST", { value });
+  if (!ok) { showToast((data && data.error) || "המחיקה נכשלה"); return; }
+  if (document.getElementById("f-audio").value === value) document.getElementById("f-audio").value = "";
+  await loadRecordings("");
+  showToast("ההקלטה נמחקה");
 }
 function useRecording(value, seconds) {
   document.getElementById("f-audio").value = value;
   if (seconds) document.getElementById("f-duration").value = Math.max(1, Math.ceil(seconds) + 1);
   document.getElementById("f-recordings").value = recordingsList.some(r => r.value === value) ? value : "";
+  document.getElementById("rec-del").disabled = !document.getElementById("f-recordings").value;
+  document.getElementById("rec-ren").disabled = !document.getElementById("f-recordings").value;
 }
-function pickRecording(value) { const r = recordingsList.find(x => x.value === value); if (r) useRecording(r.value, r.seconds); }
+function pickRecording(value) {
+  const r = recordingsList.find(x => x.value === value); if (r) useRecording(r.value, r.seconds);
+  document.getElementById("rec-del").disabled = !value;
+  document.getElementById("rec-ren").disabled = !value;
+}
 
 // ---------------- כל שינוי באירוע שואל: רק להיום (מחר חוזר לבד למה שהיה) או קבוע ----------------
 // שינוי קבוע יכול לחול גם על אותו אירוע בימים אחרים (ימים לבחירה). אירוע עם שינוי להיום מגיע מהשרת
@@ -2199,6 +2362,376 @@ function finishBrowse(value) {
 }
 function closeBrowser() { finishBrowse(null); }
 
+// ---------------- עורך השיר: חיתוך קטע מתוך קובץ שמע ----------------
+// הדפדפן מצייר את גרף הגלים (Web Audio, לתצוגה בלבד) ומשמיע תצוגה מקדימה עם דעיכות;
+// החיתוך עצמו נעשה בשרת בהעתקת פריימים, בלי קידוד מחדש ובלי אובדן איכות.
+const MAX_WAVE_BYTES = 30 * 1024 * 1024;    // מעל זה לא מפענחים בדפדפן (זיכרון) - סימון לפי ציר זמן בלבד
+const trimState = { source: "", duration: 0, start: 0, end: 0, peaks: null, audio: null,
+                    forEvent: false, resolve: null, drag: null, raf: 0, mode: "" };
+
+function trimFmt(s) {
+  s = Math.max(0, Number(s) || 0);
+  const m = Math.floor(s / 60);
+  const sec = s - m * 60;
+  return m + ":" + (sec < 10 ? "0" : "") + sec.toFixed(1);
+}
+function trimParse(txt, fallback) {
+  txt = String(txt || "").trim().replace(",", ".");
+  if (!txt) return fallback;
+  let total = 0;
+  for (const part of txt.split(":")) {
+    const n = parseFloat(part);
+    total = total * 60 + (isFinite(n) ? n : 0);
+  }
+  return isFinite(total) ? total : fallback;
+}
+
+function openTrim(source, forEvent) {
+  if (!requireEdit()) return Promise.resolve(null);
+  trimState.forEvent = !!forEvent;
+  trimState.source = ""; trimState.duration = 0; trimState.peaks = null;
+  document.getElementById("t-save").disabled = true;
+  document.getElementById("trim-overlay").classList.remove("hidden");
+  trimShowMsg("בחרו קובץ כדי להתחיל. לחיצה על גרף הגלים מדלגת לנקודה, וגרירת הידיות קובעת את הקטע.");
+  document.getElementById("t-source").value = "";
+  document.getElementById("t-name").value = "";
+  if (forEvent) {
+    document.getElementById("t-fadein").value = document.getElementById("f-fadein").value || 0;
+    document.getElementById("t-fadeout").value = document.getElementById("f-fadeout").value || 0;
+  }
+  loadClips();
+  if (source) trimLoadSource(source);
+  return new Promise(res => { trimState.resolve = res; });
+}
+function closeTrim() {
+  trimStop();
+  if (trimState.audio) { trimState.audio.src = ""; trimState.audio = null; }
+  document.getElementById("trim-overlay").classList.add("hidden");
+  const r = trimState.resolve; trimState.resolve = null;
+  if (r) r(null);
+}
+function trimShowMsg(msg) {
+  const box = document.getElementById("t-msg");
+  box.innerHTML = msg || "";
+  box.hidden = !msg;
+}
+async function trimPickSource() {
+  const picked = await openBrowser("file", trimState.source);
+  if (picked) trimLoadSource(picked);
+}
+async function trimLoadSource(value) {
+  trimStop();
+  trimState.source = value;
+  trimState.peaks = null;
+  document.getElementById("t-source").value = value;
+  ["t-sel", "t-h-start", "t-h-end", "t-cursor"].forEach(id => { document.getElementById(id).hidden = true; });
+  trimShowMsg("קורא את הקובץ...");
+  const { ok, data } = await api("/api/audio/probe?v=" + encodeURIComponent(value));
+  if (!ok || !data || !data.seconds) {
+    trimShowMsg("לא ניתן לקרוא את אורך הקובץ. " + ((data && data.error) || "ייתכן שהקובץ לא נמצא במחשב או שהשרת מריץ גרסה ישנה."));
+    return;
+  }
+  if (!data.trimmable) { trimShowMsg("חיתוך נתמך לקובצי MP3 ו-WAV בלבד."); return; }
+  trimState.duration = data.seconds;
+  trimState.start = 0;
+  trimState.end = data.seconds;
+  if (!document.getElementById("t-name").value) {
+    const base = String(data.name || "").replace(/\.[^.]+$/, "");
+    document.getElementById("t-name").value = base + " - קטע";
+  }
+  const audio = new Audio("/api/audio/raw?v=" + encodeURIComponent(value));
+  audio.preload = "auto";
+  audio.addEventListener("ended", () => { trimState.mode = ""; trimPlayBtns(); });
+  trimState.audio = audio;
+  ["t-sel", "t-h-start", "t-h-end", "t-cursor"].forEach(id => { document.getElementById(id).hidden = false; });
+  trimShowMsg("");
+  trimUpdateUI();
+  trimDrawWave();
+  if (data.bytes > MAX_WAVE_BYTES) {
+    trimShowMsg("הקובץ גדול, ולכן גרף הגלים לא מוצג. אפשר לנגן, לדלג ולסמן את הקטע לפי הזמן.");
+    return;
+  }
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) throw new Error("no AudioContext");
+    const buf = await (await fetch("/api/audio/raw?v=" + encodeURIComponent(value))).arrayBuffer();
+    const ctx = new Ctx();
+    const decoded = await new Promise((res, rej) => {
+      const p = ctx.decodeAudioData(buf, res, rej);
+      if (p && p.then) p.then(res, rej);
+    });
+    trimState.peaks = computePeaks(decoded, 1000);
+    if (decoded.duration && Math.abs(decoded.duration - trimState.duration) < 2) {
+      // אורך מדויק מהפענוח (הקובץ עצמו) - הסימון נשאר מדויק גם ב-VBR
+      if (trimState.end >= trimState.duration - 0.05) trimState.end = decoded.duration;
+      trimState.duration = decoded.duration;
+    }
+    if (ctx.close) ctx.close();
+    trimDrawWave();
+    trimUpdateUI();
+  } catch (e) {
+    trimShowMsg("גרף הגלים לא זמין בדפדפן הזה. אפשר לנגן, לדלג ולסמן את הקטע לפי הזמן.");
+  }
+}
+function computePeaks(buffer, buckets) {
+  const ch = buffer.getChannelData(0);
+  const step = Math.max(1, Math.floor(ch.length / buckets));
+  const out = [];
+  for (let i = 0; i < buckets; i++) {
+    let min = 0, max = 0;
+    const from = i * step, to = Math.min(ch.length, from + step);
+    for (let j = from; j < to; j += 2) {        // דגימה מדלגת - מספיק לתצוגה ומהיר יותר
+      const v = ch[j];
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+    out.push([min, max]);
+  }
+  return out;
+}
+function trimDrawWave() {
+  const box = document.getElementById("t-wave-box"), cv = document.getElementById("t-wave");
+  const w = box.clientWidth, h = box.clientHeight;
+  if (!w || !h) return;
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const g = cv.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const mid = h / 2;
+  g.strokeStyle = "#dde3ec"; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(0, mid + 0.5); g.lineTo(w, mid + 0.5); g.stroke();
+  if (!trimState.duration) return;
+  const peaks = trimState.peaks;
+  if (peaks) {
+    g.fillStyle = "#4a6fa5";
+    for (let x = 0; x < w; x++) {
+      const i = Math.min(peaks.length - 1, Math.floor(x / w * peaks.length));
+      const [min, max] = peaks[i];
+      const top = mid - max * (mid - 8), bottom = mid - min * (mid - 8);
+      g.fillRect(x, top, 1, Math.max(1, bottom - top));
+    }
+  }
+  // קווי זמן כל 10 / 30 / 60 שניות לפי האורך - מעל הגלים, כדי שייראו
+  const stepSec = trimState.duration > 600 ? 60 : trimState.duration > 180 ? 30 : 10;
+  g.font = "10px sans-serif"; g.textAlign = "center";
+  for (let t = stepSec; t < trimState.duration; t += stepSec) {
+    const x = (t / trimState.duration) * w;
+    g.strokeStyle = "rgba(255,255,255,0.55)";
+    g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h - 13); g.stroke();
+    const label = trimFmt(t).replace(".0", "");
+    g.fillStyle = "rgba(255,255,255,0.85)";
+    g.fillRect(x - 15, h - 13, 30, 13);
+    g.fillStyle = "#6b7484";
+    g.fillText(label, x, h - 3);
+  }
+}
+function trimUpdateUI() {
+  const box = document.getElementById("t-wave-box"), w = box.clientWidth;
+  const dur = trimState.duration || 1;
+  trimState.start = Math.max(0, Math.min(trimState.start, dur - 0.1));
+  trimState.end = Math.max(trimState.start + 0.1, Math.min(trimState.end, dur));
+  const x1 = trimState.start / dur * w, x2 = trimState.end / dur * w;
+  const sel = document.getElementById("t-sel");
+  sel.style.left = x1 + "px"; sel.style.width = Math.max(1, x2 - x1) + "px";
+  document.getElementById("t-h-start").style.left = x1 + "px";
+  document.getElementById("t-h-end").style.left = x2 + "px";
+  document.getElementById("t-start").value = trimFmt(trimState.start);
+  document.getElementById("t-end").value = trimFmt(trimState.end);
+  const len = trimState.end - trimState.start;
+  document.getElementById("t-len").textContent = len >= 60
+    ? `${Math.floor(len / 60)}:${String(Math.round(len % 60)).padStart(2, "0")} (${len.toFixed(1)} שניות)`
+    : `${len.toFixed(1)} שניות`;
+  document.getElementById("t-save").disabled = !trimState.source || len < 0.5;
+  trimCursor();
+}
+function trimCursor() {
+  const a = trimState.audio, box = document.getElementById("t-wave-box");
+  if (!a || !trimState.duration) return;
+  const x = Math.max(0, Math.min(1, a.currentTime / trimState.duration)) * box.clientWidth;
+  document.getElementById("t-cursor").style.left = x + "px";
+  document.getElementById("t-pos").textContent = trimFmt(a.currentTime);
+}
+function trimXToTime(clientX) {
+  const box = document.getElementById("t-wave-box"), r = box.getBoundingClientRect();
+  return Math.max(0, Math.min(1, (clientX - r.left) / r.width)) * trimState.duration;
+}
+function trimMarkTyped(which) {
+  const el = document.getElementById(which === "start" ? "t-start" : "t-end");
+  const t = trimParse(el.value, trimState[which]);
+  trimState[which] = Math.max(0, Math.min(trimState.duration, t));
+  if (trimState.end <= trimState.start) {
+    if (which === "start") trimState.end = Math.min(trimState.duration, trimState.start + 1);
+    else trimState.start = Math.max(0, trimState.end - 1);
+  }
+  trimUpdateUI();
+}
+function trimSetMark(which) {
+  if (!trimState.audio) return;
+  trimState[which] = trimState.audio.currentTime;
+  if (trimState.end <= trimState.start) {
+    if (which === "start") trimState.end = Math.min(trimState.duration, trimState.start + 1);
+    else trimState.start = Math.max(0, trimState.end - 1);
+  }
+  trimUpdateUI();
+}
+function trimPlayBtns() {
+  document.getElementById("t-play").textContent = (trimState.mode === "all") ? "⏸ השהה" : "▶ נגן";
+  document.getElementById("t-play-sel").textContent = (trimState.mode === "sel") ? "⏸ השהה" : "▶ נגן את הקטע";
+}
+function trimStop() {
+  if (trimState.raf) { cancelAnimationFrame(trimState.raf); trimState.raf = 0; }
+  trimState.mode = "";
+  if (trimState.audio) { try { trimState.audio.pause(); } catch (e) {} trimState.audio.volume = 1; }
+  trimPlayBtns();
+}
+function trimTick() {
+  const a = trimState.audio;
+  if (!a) return;
+  if (trimState.mode === "sel") {
+    const fin = Math.max(0, parseFloat(document.getElementById("t-fadein").value) || 0);
+    const fout = Math.max(0, parseFloat(document.getElementById("t-fadeout").value) || 0);
+    let v = 1;
+    if (fin > 0) v = Math.min(v, (a.currentTime - trimState.start) / fin);
+    if (fout > 0) v = Math.min(v, (trimState.end - a.currentTime) / fout);
+    a.volume = Math.max(0, Math.min(1, v));
+    if (a.currentTime >= trimState.end) { trimStop(); trimCursor(); return; }
+  }
+  trimCursor();
+  trimState.raf = requestAnimationFrame(trimTick);
+}
+function trimPlayPause() {
+  const a = trimState.audio;
+  if (!a) return;
+  if (trimState.mode === "all") { trimStop(); return; }
+  trimStop();
+  a.volume = 1;
+  trimState.mode = "all";
+  a.play().catch(() => { trimStop(); showToast("הדפדפן לא הצליח לנגן את הקובץ"); });
+  trimPlayBtns();
+  trimState.raf = requestAnimationFrame(trimTick);
+}
+function trimPlaySelection() {
+  const a = trimState.audio;
+  if (!a) return;
+  if (trimState.mode === "sel") { trimStop(); return; }
+  trimStop();
+  a.currentTime = trimState.start;
+  const fin = Math.max(0, parseFloat(document.getElementById("t-fadein").value) || 0);
+  a.volume = fin > 0 ? 0 : 1;
+  trimState.mode = "sel";
+  a.play().catch(() => { trimStop(); showToast("הדפדפן לא הצליח לנגן את הקובץ"); });
+  trimPlayBtns();
+  trimState.raf = requestAnimationFrame(trimTick);
+}
+async function trimSave() {
+  if (!trimState.source) { showToast("יש לבחור קובץ"); return; }
+  const btn = document.getElementById("t-save");
+  btn.disabled = true;
+  const { ok, data } = await api("/api/audio/cut", "POST", {
+    source: trimState.source, start: trimState.start, end: trimState.end,
+    name: document.getElementById("t-name").value.trim(),
+  });
+  btn.disabled = false;
+  if (!ok || !data || !data.ok) { showToast((data && data.error) || "החיתוך נכשל"); return; }
+  renderClips(data.clips);
+  const result = { value: data.value, seconds: data.seconds,
+                   fade_in: Math.max(0, parseFloat(document.getElementById("t-fadein").value) || 0),
+                   fade_out: Math.max(0, parseFloat(document.getElementById("t-fadeout").value) || 0) };
+  if (trimState.forEvent) {
+    const r = trimState.resolve; trimState.resolve = null;
+    trimStop();
+    document.getElementById("trim-overlay").classList.add("hidden");
+    if (r) r(result);
+    return;
+  }
+  showToast(`הקטע נשמר: ${data.name} (${data.seconds} שניות)`);
+}
+async function loadClips() {
+  const { data } = await api("/api/audio/clips");
+  renderClips(data && data.clips);
+}
+function renderClips(clips) {
+  const box = document.getElementById("t-clips");
+  if (!clips || !clips.length) {
+    box.innerHTML = `<div class="clip-item" style="color:#999">(עוד לא נחתכו קטעים)</div>`;
+    return;
+  }
+  box.innerHTML = clips.map(c => `<div class="clip-item" data-v="${escapeHtml(c.value)}">
+      <span class="nm" title="${escapeHtml(c.value)}">${escapeHtml(c.name)}</span>
+      <span style="color:#777">${c.seconds ? c.seconds.toFixed(1) + " שנ'" : ""}</span>
+      <button type="button" class="btn-ghost btn-small test-btn">▶ בדיקה</button>
+      <button type="button" class="btn-ghost btn-small del">🗑</button></div>`).join("");
+  box.querySelectorAll(".clip-item .test-btn").forEach(b =>
+    b.addEventListener("click", () => testSound(b.closest(".clip-item").dataset.v)));
+  box.querySelectorAll(".clip-item .del").forEach(b =>
+    b.addEventListener("click", () => deleteClip(b.closest(".clip-item").dataset.v)));
+}
+async function deleteClip(value) {
+  const choice = await showChoice("מחיקת קטע", `למחוק את הקטע "${escapeHtml(value)}" מהמחשב?`,
+    [{ value: "del", label: "🗑 מחיקה", cls: "btn-delete" }, { value: "", label: "ביטול", cls: "btn-cancel" }]);
+  if (choice !== "del") return;
+  const { ok, data } = await api("/api/audio/clips/delete", "POST", { value });
+  if (!ok || !data || !data.ok) { showToast((data && data.error) || "המחיקה נכשלה"); return; }
+  renderClips(data.clips);
+  showToast("הקטע נמחק");
+}
+async function trimForModal() {
+  const cut = await openTrim(document.getElementById("f-audio").value.trim(), true);
+  if (!cut) return;
+  document.getElementById("f-audio").value = cut.value;
+  document.getElementById("f-fadein").value = cut.fade_in;
+  document.getElementById("f-fadeout").value = cut.fade_out;
+  const secs = Math.max(1, Math.round(cut.seconds));
+  if (currentModalType() === "Music") {
+    const start = parseTimeInput(document.getElementById("f-start").value);
+    if (start) { document.getElementById("f-end").value = secToTime(timeToSec(start) + secs); updateTotal(); }
+  } else {
+    document.getElementById("f-duration").value = secs;
+  }
+  showToast(`הקטע חובר לאירוע (${secs} שניות)`);
+}
+window.addEventListener("resize", () => {
+  if (!document.getElementById("trim-overlay").classList.contains("hidden") && trimState.duration) {
+    trimDrawWave(); trimUpdateUI();
+  }
+});
+(function initTrimDrag() {
+  const box = document.getElementById("t-wave-box");
+  box.addEventListener("mousedown", e => {
+    if (!trimState.duration) return;
+    const h = e.target.dataset ? e.target.dataset.h : null;
+    if (h) { trimState.drag = h; e.preventDefault(); return; }
+    const t = trimXToTime(e.clientX);
+    if (trimState.audio) { trimState.audio.currentTime = t; trimCursor(); }
+  });
+  document.addEventListener("mousemove", e => {
+    if (!trimState.drag) return;
+    trimState[trimState.drag] = trimXToTime(e.clientX);
+    if (trimState.end <= trimState.start + 0.1) {
+      if (trimState.drag === "start") trimState.start = Math.max(0, trimState.end - 0.1);
+      else trimState.end = Math.min(trimState.duration, trimState.start + 0.1);
+    }
+    trimUpdateUI();
+  });
+  document.addEventListener("mouseup", () => { trimState.drag = null; });
+  // מגע (טלפון / מסך מגע במחשב הצלצולים)
+  box.addEventListener("touchstart", e => {
+    if (!trimState.duration || !e.touches.length) return;
+    const h = e.target.dataset ? e.target.dataset.h : null;
+    if (h) { trimState.drag = h; e.preventDefault(); return; }
+    const t = trimXToTime(e.touches[0].clientX);
+    if (trimState.audio) { trimState.audio.currentTime = t; trimCursor(); }
+  }, { passive: false });
+  box.addEventListener("touchmove", e => {
+    if (!trimState.drag || !e.touches.length) return;
+    e.preventDefault();
+    trimState[trimState.drag] = trimXToTime(e.touches[0].clientX);
+    trimUpdateUI();
+  }, { passive: false });
+  box.addEventListener("touchend", () => { trimState.drag = null; });
+})();
+
 // ---------------- חלון עריכת אירוע ----------------
 function currentModalType() { return document.getElementById("f-type").value; }
 function onTypeChange(userChanged) {
@@ -2498,6 +3031,7 @@ function updateSystemButtonsState() {
   document.querySelectorAll("#traffic .lamp").forEach(l => { l.disabled = !canEdit(); });
   document.getElementById("btn-manual-bell").disabled = !canEdit();
   document.getElementById("btn-announce").disabled = !canEdit();
+  document.getElementById("btn-trim").disabled = !canEdit();
 }
 function handleAuthClick() {
   if (!passwordSet) { if (sessionRole !== "editor") showToast(REMOTE_NO_PW_MSG); return; }
@@ -2786,13 +3320,19 @@ async function loadAudioDevices(selected) {
   const { data } = await api("/api/audio-devices");
   const devices = data || [];
   const sel = document.getElementById("s-audio-device");
-  sel.innerHTML = devices.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join("");
-  if (selected && !devices.includes(selected)) {
+  const DEF = "ברירת מחדל של המערכת";
+  sel.innerHTML = `<option value="${DEF}">${DEF} (עובר לבד לפי Windows - מומלץ)</option>` +
+    devices.filter(d => d !== DEF).map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join("");
+  const st = (await api("/api/audio-device/state")).data || {};
+  const act = document.getElementById("s-audio-active");
+  act.textContent = st.active ? `בשימוש כעת: ${st.active}` + (st.note ? ` · ${st.note}` : "") : "";
+  act.style.color = st.note ? "#a5202a" : "";
+  if (selected && selected !== DEF && !devices.includes(selected)) {
     const opt = document.createElement("option");
     opt.value = selected; opt.textContent = selected + " (נשמר קודם, לא זוהה כרגע)";
     sel.appendChild(opt);
   }
-  sel.value = selected || devices[0] || "";
+  sel.value = selected || DEF;
 }
 async function saveInstitutionSettings() {
   const body = { institution_info: readInstForm() };
@@ -2843,7 +3383,8 @@ const ACTION_TITLE = { add_event: "הוספה", edit_event: "עריכה", quick_
   delete_event: "מחיקה", duplicate_event: "שכפול", duplicate_day: "שכפול יום", replace_audio_all: "החלפת קובץ",
   system_status: "מצב מערכת", update_settings: "הגדרות", import_excel: "ייבוא", schedule_save: "שמירת לוח",
   schedule_load: "טעינת לוח", undo: "ביטול פעולה", redo: "החזרת פעולה", bulk_edit: "שינוי גורף", special_dates: "ימים ללא שמע",
-  login: "התחברות", view_link_rotate: "החלפת קישור צפייה", user_add: "הוספת מורשה", user_update: "עדכון מורשה", user_delete: "מחיקת מורשה" };
+  login: "התחברות", view_link_rotate: "החלפת קישור צפייה", user_add: "הוספת מורשה", user_update: "עדכון מורשה", user_delete: "מחיקת מורשה",
+  audio_cut: "חיתוך קטע", audio_cut_delete: "מחיקת קטע" };
 // ---------------- קישור צפייה בענן: מורים, תלמידים והורים רואים את הלוח בטלפון, בלי התחברות ובלי פקדים ----------------
 async function renderViewLink() {
   const box = document.getElementById("view-link-box");

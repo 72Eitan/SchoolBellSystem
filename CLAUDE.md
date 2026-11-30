@@ -25,6 +25,7 @@
 | `src/license_check.py` | אימות רישיון חתום (Ed25519) | – |
 | `src/updater.py` | התקנת עדכון מרחוק עם גיבוי וחזרה אוטומטית | – |
 | `src/window_guard.py`, `src/close_confirm.py` | שמירה על חלון הניהול מפני סגירה בטעות | 8595, 8596 |
+| `src/display_server.py`, `src/display_static/` | **תוסף לוח הצגה** למסכי המסדרון. תהליך נפרד, קורא את `schedule.json` לקריאה בלבד, כותב רק ל-`display_board.json` ול-`display_media/` | 8510 |
 | `control_center/` | מרכז הבקרה של היוצר (Flask + SQLite). רץ ב-PythonAnywhere | 8600 |
 
 - `schedule.json` הוא מקור האמת היחיד ללוח ולהגדרות. כותבים אליו רק דרך השרת, בכתיבה אטומית.

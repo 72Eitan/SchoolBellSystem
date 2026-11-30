@@ -36,6 +36,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+import wave
 from datetime import datetime, timedelta, timezone
 from logging.handlers import RotatingFileHandler
 
@@ -174,7 +175,9 @@ def apply_today_overrides(data):
         for ev in events:
             ov = ev.get("today_only") if isinstance(ev, dict) else None
             if isinstance(ov, dict) and ov.get("date") == today.isoformat() and isinstance(ov.get("fields"), dict):
-                ev.update({k: v for k, v in ov["fields"].items() if k in TODAY_ONLY_FIELDS})
+                changed = {k: v for k, v in ov["fields"].items() if k in TODAY_ONLY_FIELDS}
+                ev["_base"] = {k: ev.get(k) for k in changed if k in ("time", "label", "enabled")}   # הערכים הקבועים
+                ev.update(changed)
         events.sort(key=lambda e: str(e.get("time", "")) if isinstance(e, dict) else "")
     except Exception:
         pass
@@ -638,8 +641,8 @@ _tick = {"n": 0, "engine": None}
 # ------------------------------------------------------------------ לוח צפייה בענן
 # עותק צפייה של הלוח נשלח למרכז הבקרה בכל שינוי, ומשם מורים, תלמידים והורים רואים אותו בקישור - בלי לגשת למחשב.
 # נשלח רק מה שצריך לתצוגה: בלי קבצי שמע, עוצמות, הגדרות פנימיות או פרטי קשר.
-BOARD_EVENT_FIELDS = ("time", "label", "type", "enabled", "skip_date", "duration_seconds",
-                      "msg_body", "msg_display", "msg_size", "msg_color", "msg_bg")
+BOARD_EVENT_FIELDS = ("uid", "time", "label", "type", "enabled", "skip_date", "once_date", "_base", "duration_seconds",
+                      "msg_body", "msg_display", "msg_size", "msg_color", "msg_bg")      # uid + _base: לעריכה מהאפליקציה
 
 
 def build_board(data):
@@ -663,6 +666,46 @@ def build_board(data):
 
 
 USERS_FILE = os.path.join(BASE_DIR, "users.json")
+RECORDINGS_DIR = os.path.join(AUDIO_DIR, "Recordings")
+
+
+def build_assets(data):
+    """למורשי העריכה באפליקציה בלבד (לא לצופים): קובצי השמע במחשב, ההקלטות השמורות, וקובץ + עוצמה לכל אירוע."""
+    audio, recs, events = [], [], {}
+    try:
+        for name in sorted(os.listdir(AUDIO_DIR), key=lambda x: x.lower()):
+            path = os.path.join(AUDIO_DIR, name)
+            if name == "Recordings" or name.startswith("."):
+                continue
+            if os.path.isdir(path):
+                audio.append({"value": name, "folder": True})
+            elif name.lower().endswith(AUDIO_EXTENSIONS):
+                audio.append({"value": name})
+    except OSError:
+        pass
+    try:
+        for name in os.listdir(RECORDINGS_DIR):
+            path = os.path.join(RECORDINGS_DIR, name)
+            if not name.lower().endswith(".wav") or not os.path.isfile(path):
+                continue
+            try:
+                with wave.open(path, "rb") as w:
+                    sec = w.getnframes() / float(w.getframerate())
+            except Exception:
+                sec = 0
+            recs.append({"name": name[:-4], "value": "Recordings/" + name, "seconds": round(sec, 1), "m": int(os.path.getmtime(path))})
+    except OSError:
+        pass
+    recs.sort(key=lambda r: -r["m"])
+    for evs in (data.get("weekly_schedule") or {}).values():
+        for ev in evs or []:
+            if isinstance(ev, dict) and ev.get("uid"):
+                try:
+                    vol = int(ev.get("volume", 85))
+                except (TypeError, ValueError):
+                    vol = 85
+                events[str(ev["uid"])] = {"audio": str(ev.get("audio") or ""), "volume": vol}
+    return {"audio": audio[:300], "recordings": [{k: r[k] for k in ("name", "value", "seconds")} for r in recs[:200]], "events": events}
 
 
 # ------------------------------------------------------------------ פעולות מהאפליקציה
@@ -741,6 +784,10 @@ def poll_commands(cfg):
             who = (cmd.get("editor") or {}).get("name", "")
             log.info("פעולה מהאפליקציה: %s (%s) - %s", cmd.get("action"), who, "בוצע" if ok else "נכשל: " + msg)
             _cmd["results"].append({"id": cmd.get("id"), "ok": ok, "message": msg})
+        try:
+            push_board(cfg)       # הלוח השתנה? שולחים אותו לפני האישור, כך שהאפליקציה מציגה מיד את המצב החדש
+        except Exception as e:
+            log.warning("שליחת לוח הצפייה נכשלה: %s", e)
         # חוזרים מיד כדי לדווח את התוצאה (האפליקציה מחכה לה)
 
 
@@ -770,6 +817,10 @@ def push_board(cfg, force=False):
             mtime = (mtime, os.path.getmtime(USERS_FILE))    # גם שינוי במורשים נשלח מיד
         except OSError:
             pass
+        try:      # וגם קובץ שמע / הקלטה שנוספו או נמחקו (לרשימות באפליקציה)
+            mtime = (mtime, os.path.getmtime(AUDIO_DIR), os.path.getmtime(RECORDINGS_DIR) if os.path.isdir(RECORDINGS_DIR) else 0)
+        except OSError:
+            pass
     except OSError:
         return False
     req = read_json(CLOUD_REQUEST_FILE) or {}
@@ -781,13 +832,15 @@ def push_board(cfg, force=False):
         return False
     board = build_board(data)
     editors = build_editors()
-    raw = json.dumps([board, editors], ensure_ascii=False, sort_keys=True)
+    assets = build_assets(data)
+    raw = json.dumps([board, editors, assets], ensure_ascii=False, sort_keys=True)
     h = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
     state = read_json(BOARD_STATE_FILE) or {}
     body = {"hash": h}
     if h != state.get("hash") or force:
         body["board"] = board
         body["editors"] = editors
+        body["assets"] = assets
     if req.get("rotate_view"):
         body["rotate"] = True
     if "board" not in body and "rotate" not in body:

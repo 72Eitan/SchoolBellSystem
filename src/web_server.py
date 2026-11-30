@@ -27,10 +27,17 @@ import csv
 import re
 import wave
 import base64
+import math
 from datetime import date, datetime, timedelta, time as dtime
 
 import openpyxl
 from flask import Flask, g, jsonify, request, send_from_directory, send_file, session, has_request_context
+
+try:
+    import audio_trim                       # חיתוך קטע מקובץ שמע (פייתון טהור, בלי ספריות חדשות)
+except ImportError:                         # הרצה מתיקייה אחרת
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import audio_trim
 
 # ============================================================
 # נתיבים
@@ -72,7 +79,7 @@ THEME_PRESETS = {
 }
 
 # גרסת השרת - הממשק (index.html) משווה אליה ומציג אזהרה אם רץ שרת ישן יותר
-SERVER_VERSION = "2026.11.16-3"
+SERVER_VERSION = "2026.11.29-1"
 SERVER_PORT = 8500
 
 app = Flask(__name__, static_folder=STATIC_DIR, static_url_path="")
@@ -603,8 +610,9 @@ ACTION_TITLES = {
     "duplicate_day": "שכפול יום", "replace_audio_all": "החלפת קובץ שמע", "system_status": "מצב מערכת",
     "update_settings": "עדכון הגדרות", "import_excel": "ייבוא Excel", "schedule_save": "שמירת לוח",
     "schedule_load": "טעינת לוח", "undo": "ביטול פעולה", "redo": "החזרת פעולה", "bulk_edit": "שינוי גורף",
-    "special_dates": "ימים ללא שמע", "login": "התחברות", "announce": "כריזה", "once_done": "אירוע חד-פעמי", "recording": "הקלטה",
+    "special_dates": "ימים ללא שמע", "login": "התחברות", "announce": "כריזה", "once_done": "אירוע חד-פעמי", "recording": "הקלטה", "recording_delete": "מחיקת הקלטה", "recording_rename": "שינוי שם הקלטה",
     "view_link_rotate": "החלפת קישור צפייה", "user_import": "ייבוא מורשים", "user_add": "הוספת מורשה", "user_update": "עדכון מורשה", "user_delete": "מחיקת מורשה", "license_activate": "הפעלת רישיון",
+    "audio_cut": "חיתוך קטע", "audio_cut_delete": "מחיקת קטע",
 }
 FIELD_NAMES = {"label": "תיאור", "type": "סוג", "duration_seconds": "משך", "loop": "השמעה חוזרת",
                "fade_in_s": "Fade In", "fade_out_s": "Fade Out", "shuffle": "השמעה אקראית",
@@ -751,6 +759,8 @@ def allowed_user_ids(users, limit=None):
 
 
 def current_user():
+    if has_request_context() and getattr(g, "remote_user", None):
+        return g.remote_user              # פעולה מהאפליקציה: המורשה כבר נבדק ב-api_remote_execute
     if not has_request_context() or not session.get("uid"):
         return None
     users = load_users()
@@ -1672,6 +1682,8 @@ def apply_quick_fields(ev, fields, today_scope=False):
     if "today_only" in fields and not fields["today_only"]:
         ev.pop("today_only", None)             # ביטול השינוי להיום - חזרה לערכים הקבועים
     values = {}
+    if "label" in fields:
+        values["label"] = str(fields["label"]).strip()[:80]
     if "volume" in fields:
         values["volume"] = max(0, min(100, int(fields["volume"])))
     if "time" in fields:
@@ -2107,12 +2119,34 @@ def start_announcement(raw, source="clip"):
     with open(path, "wb") as f:
         f.write(raw)
     who = actor_name()
+    LAST_ANNOUNCE.update(path=path, seconds=round(seconds, 1), ts=time.time())
     # גם כשהמערכת מושבתת: כריזה היא פעולה יזומה, כמו צלצול ידני
     write_test_request({"action": "announce", "source": source, "audio": path, "volume": ANNOUNCE_DEFAULT_VOLUME,
                         "by": who, "ts": datetime.now().timestamp()})
     append_action_log("announce", f"כריזה ({seconds:.0f} שניות)")
     logging.info(f"בקשת כריזה: {seconds:.1f} שניות, מאת: {who}")
     return {"ok": True, "seconds": round(seconds, 1)}, 200
+
+
+LAST_ANNOUNCE = {}                   # הכריזה האחרונה - להשמעה חוזרת (כפתור הפליי הירוק, 20 שניות אחרי הכריזה)
+ANNOUNCE_REPLAY_WINDOW = 120
+
+
+def replay_announcement():
+    path = LAST_ANNOUNCE.get("path")
+    if not path or time.time() - LAST_ANNOUNCE.get("ts", 0) > ANNOUNCE_REPLAY_WINDOW or not os.path.isfile(path):
+        return {"error": "אין כריזה אחרונה להשמעה חוזרת"}, 404
+    if not engine_running():
+        return {"error": "מנוע ההשמעה לא פועל - אין מי שישמיע את הכריזה."}, 409
+    if license_state_public().get("blocked"):
+        return {"error": "הרישיון לא בתוקף - המערכת לא משמיעה צלילים."}, 409
+    who = actor_name()
+    LAST_ANNOUNCE["ts"] = time.time()
+    write_test_request({"action": "announce", "source": "clip", "audio": path, "volume": ANNOUNCE_DEFAULT_VOLUME,
+                        "by": who, "ts": datetime.now().timestamp()})
+    append_action_log("announce", f"השמעה חוזרת של הכריזה האחרונה ({LAST_ANNOUNCE.get('seconds', 0):.0f} שניות)")
+    logging.info(f"השמעה חוזרת של הכריזה האחרונה, מאת: {who}")
+    return {"ok": True, "seconds": LAST_ANNOUNCE.get("seconds", 0)}, 200
 
 
 def stop_announcement():
@@ -2165,13 +2199,20 @@ def api_save_recording():
         return guard
     if (request.content_length or 0) > RECORDING_MAX_BYTES:
         return jsonify({"error": "ההקלטה ארוכה מדי"}), 413
-    raw = request.get_data(cache=False)
-    seconds = wav_seconds(raw) if raw else None
+    resp, code = save_recording_bytes(request.get_data(cache=False), request.args.get("name"))
+    return jsonify(resp), code
+
+
+def save_recording_bytes(raw, name):
+    """שומר הקלטה (WAV) בתיקיית ההקלטות. מחזיר (תשובה, קוד). משמש גם את האפליקציה (הודעה מוקלטת מרחוק)."""
+    if not raw or len(raw) > RECORDING_MAX_BYTES:
+        return {"error": "ההקלטה ריקה או ארוכה מדי"}, 400
+    seconds = wav_seconds(raw)
     if seconds is None or seconds < ANNOUNCE_MIN_SECONDS:
-        return jsonify({"error": "ההקלטה לא תקינה או קצרה מדי"}), 400
+        return {"error": "ההקלטה לא תקינה או קצרה מדי"}, 400
     if seconds > RECORDING_MAX_SECONDS + 2:
-        return jsonify({"error": f"הקלטה מוגבלת ל-{RECORDING_MAX_SECONDS} שניות"}), 400
-    base = _BAD_FILENAME_CHARS.sub(" ", str(request.args.get("name") or "")).strip(" .")[:50]
+        return {"error": f"הקלטה מוגבלת ל-{RECORDING_MAX_SECONDS} שניות"}, 400
+    base = _BAD_FILENAME_CHARS.sub(" ", str(name or "")).strip(" .")[:50]
     base = (base + " " if base else "הקלטה ") + datetime.now().strftime("%d-%m-%Y %H-%M-%S")
     os.makedirs(RECORDINGS_DIR, exist_ok=True)
     name, n = base + ".wav", 1
@@ -2181,7 +2222,107 @@ def api_save_recording():
     with open(os.path.join(RECORDINGS_DIR, name), "wb") as f:
         f.write(raw)
     append_action_log("recording", f"הקלטה חדשה נשמרה: {name} ({seconds:.0f} שניות)")
-    return jsonify({"ok": True, "name": name[:-4], "value": RECORDINGS_SUBDIR + "/" + name, "seconds": round(seconds, 1)})
+    return {"ok": True, "name": name[:-4], "value": RECORDINGS_SUBDIR + "/" + name, "seconds": round(seconds, 1)}, 200
+
+
+@app.route("/api/recordings/delete", methods=["POST"])
+def api_delete_recording():
+    """מחיקת הקלטה שמורה. לא מוחקים הקלטה שמשמשת אירוע פעיל (כדי שלא יישאר אירוע בלי צליל)."""
+    guard = require_editor()
+    if guard:
+        return guard
+    value = str((request.get_json(silent=True) or {}).get("value") or "").replace("\\", "/")
+    name = value[len(RECORDINGS_SUBDIR) + 1:] if value.startswith(RECORDINGS_SUBDIR + "/") else ""
+    if not name or "/" in name or name.startswith(".") or not name.lower().endswith(".wav") or _BAD_FILENAME_CHARS.search(name):
+        return jsonify({"error": "הקלטה לא תקינה"}), 400
+    path = os.path.join(RECORDINGS_DIR, name)
+    if not os.path.isfile(path):
+        return jsonify({"error": "ההקלטה כבר לא קיימת"}), 404
+    data = load_data()
+    active = []
+    for day in DAY_ORDER:
+        for ev in data["weekly_schedule"].get(day, []):
+            if os.path.basename(str(ev.get("audio") or "").replace("\\", "/")) == name and ev.get("enabled", True) is not False:
+                active.append(f"{DAY_HEB[day]} {short_time(ev.get('time'))} · {ev.get('label', '')}")
+    if active:
+        more = f" ועוד {len(active) - 3}" if len(active) > 3 else ""
+        return jsonify({"error": f"ההקלטה משמשת ב-{len(active)} אירועים פעילים ({', '.join(active[:3])}{more}). "
+                                 f"החליפו בהם את ההקלטה, או השביתו / מחקו אותם, ואז אפשר למחוק.", "in_use": len(active)}), 409
+    try:
+        os.remove(path)
+    except OSError as e:
+        return jsonify({"error": f"לא ניתן למחוק את הקובץ ({e})"}), 500
+    append_action_log("recording_delete", f"הקלטה נמחקה: {name}")
+    return jsonify({"ok": True, "recordings": list_recordings()})
+
+
+@app.route("/api/recordings/rename", methods=["POST"])
+def api_rename_recording():
+    """שינוי שם של הקלטה שמורה. האירועים שמשתמשים בה מתעדכנים לשם החדש (גם בהיסטוריית הביטול)."""
+    guard = require_editor()
+    if guard:
+        return guard
+    body = request.get_json(silent=True) or {}
+    value = str(body.get("value") or "").replace("\\", "/")
+    old = value[len(RECORDINGS_SUBDIR) + 1:] if value.startswith(RECORDINGS_SUBDIR + "/") else ""
+    if not old or "/" in old or old.startswith(".") or not old.lower().endswith(".wav") or _BAD_FILENAME_CHARS.search(old):
+        return jsonify({"error": "הקלטה לא תקינה"}), 400
+    if not os.path.isfile(os.path.join(RECORDINGS_DIR, old)):
+        return jsonify({"error": "ההקלטה כבר לא קיימת"}), 404
+    base = _BAD_FILENAME_CHARS.sub(" ", str(body.get("name") or "")).strip(" .")
+    base = re.sub(r"\s+", " ", base)[:60]
+    if base.lower().endswith(".wav"):
+        base = base[:-4].strip(" .")
+    if not base:
+        return jsonify({"error": "יש להזין שם"}), 400
+    new = base + ".wav"
+    if new == old:
+        return jsonify({"ok": True, "value": value, "name": base, "updated": 0, "recordings": list_recordings()})
+    if os.path.exists(os.path.join(RECORDINGS_DIR, new)):
+        return jsonify({"error": "כבר קיימת הקלטה בשם הזה"}), 409
+    try:
+        os.rename(os.path.join(RECORDINGS_DIR, old), os.path.join(RECORDINGS_DIR, new))
+    except OSError as e:
+        return jsonify({"error": f"לא ניתן לשנות את השם ({e})"}), 500
+    new_value = RECORDINGS_SUBDIR + "/" + new
+
+    def uses(a):
+        a = str(a or "").replace("\\", "/")
+        return os.path.basename(a) == old and "/" + RECORDINGS_SUBDIR + "/" in "/" + a
+    data = load_data()
+    count = 0
+    for day in DAY_ORDER:
+        for ev in data["weekly_schedule"].get(day, []):
+            if uses(ev.get("audio")):
+                ev["audio"] = new_value
+                count += 1
+            ov = ev.get("today_only")
+            if isinstance(ov, dict) and isinstance(ov.get("fields"), dict) and uses(ov["fields"].get("audio")):
+                ov["fields"]["audio"] = new_value
+                count += 1
+    if count:
+        save_data(data, log_action=False)
+    try:      # גם בהיסטוריה, כדי שביטול פעולה לא יחזיר שם של קובץ שכבר לא קיים
+        with open(UNDO_STACK_FILE, "r", encoding="utf-8") as f:
+            raw = f.read()
+        fixed = raw.replace(json.dumps(value, ensure_ascii=False)[1:-1], json.dumps(new_value, ensure_ascii=False)[1:-1])
+        if fixed != raw:
+            with open(UNDO_STACK_FILE, "w", encoding="utf-8") as f:
+                f.write(fixed)
+    except OSError:
+        pass
+    append_action_log("recording_rename", f"שינוי שם הקלטה: {old[:-4]} ← {base}" + (f" (עודכן ב-{count} אירועים)" if count else ""))
+    return jsonify({"ok": True, "value": new_value, "name": base, "updated": count, "recordings": list_recordings()})
+
+
+@app.route("/api/audio-device/state", methods=["GET"])
+def api_audio_device_state():
+    """מה מנוע ההשמעה משמיע בפועל (main.py כותב: ההתקן שנבחר, ההתקן בשימוש, והסבר אם עבר אוטומטית)."""
+    try:
+        with open(os.path.join(BASE_DIR, "audio_device_state.json"), "r", encoding="utf-8") as f:
+            return jsonify(json.load(f))
+    except Exception:
+        return jsonify({})
 
 
 @app.route("/api/announce", methods=["GET"])
@@ -2198,8 +2339,9 @@ def api_announce():
     if guard:
         return guard
     if request.is_json:
-        if (request.get_json(silent=True) or {}).get("action") == "stop":
-            resp, code = stop_announcement()
+        action = (request.get_json(silent=True) or {}).get("action")
+        if action in ("stop", "replay"):
+            resp, code = stop_announcement() if action == "stop" else replay_announcement()
             return jsonify(resp), code
         return jsonify({"error": "בקשה לא תקינה"}), 400
     if (request.content_length or 0) > ANNOUNCE_MAX_BYTES:
@@ -2228,6 +2370,193 @@ def remote_editor(info):
     return u
 
 
+def _call_view(view, method, path, body):
+    """מפעיל את אותה נקודת קצה שמשמשת את חלון הניהול (אותן בדיקות, אותו Undo ואותו לוג), בשם המורשה מהאפליקציה."""
+    with app.test_request_context(path, method=method, json=body, environ_base={"REMOTE_ADDR": "127.0.0.1"}):
+        try:
+            rv = view()
+        except StaleEvent:
+            return {"error": "האירוע השתנה או נמחק בינתיים במחשב בית הספר. הלוח יתרענן - נסו שוב."}, 409
+        except (IndexError, KeyError, ValueError, TypeError):
+            return {"error": "הבקשה לא תקינה"}, 400
+        resp = app.make_response(rv)
+        data = resp.get_json(silent=True) or {}
+        if resp.status_code >= 400:
+            return {"error": data.get("error") or "הפעולה נכשלה במחשב בית הספר"}, resp.status_code
+        return {"ok": True}, resp.status_code
+
+
+_TIME_RE = re.compile(r"^\d{1,2}:\d{2}(:\d{2})?$")
+REMOTE_EVENT_FIELDS = ("time", "enabled", "skip_date", "today_only", "label", "audio", "volume")
+
+
+def _remote_audio_value(v):
+    """קובץ / תיקייה מתוך תיקיית audio בלבד (שם יחסי, בלי נתיב מלא ובלי יציאה מהתיקייה), שקיים במחשב."""
+    v = str(v or "").replace("\\", "/").strip()
+    parts = v.split("/")
+    if not v or v.startswith("/") or ":" in v or ".." in parts or any(not x for x in parts) or not audio_value_exists(v):
+        return None
+    return v
+
+
+def _remote_fields(fields):
+    """רק השדות שמותר לשנות מהאפליקציה. skip_date: "today" = היום (לפי השעון של מחשב בית הספר), או ריק = ביטול."""
+    fields = fields if isinstance(fields, dict) else {}
+    out = {}
+    for k in REMOTE_EVENT_FIELDS:
+        if k not in fields:
+            continue
+        v = fields[k]
+        if k == "time":
+            if not _TIME_RE.match(str(v or "")):
+                raise ValueError("שעה לא תקינה")
+            v = migrate_time(str(v))
+        elif k == "enabled":
+            v = bool(v)
+        elif k == "skip_date":
+            if v not in ("today", None, ""):
+                raise ValueError("בקשה לא תקינה")
+            v = date.today().isoformat() if v == "today" else None
+        elif k == "today_only":
+            v = None
+        elif k == "label":
+            v = str(v or "").strip()
+            if not v or len(v) > 80:
+                raise ValueError("תיאור לא תקין (עד 80 תווים)")
+        elif k == "audio":
+            v = _remote_audio_value(v)
+            if not v:
+                raise ValueError("הקובץ לא נמצא במחשב בית הספר")
+        elif k == "volume":
+            try:
+                v = int(v)
+            except (TypeError, ValueError):
+                raise ValueError("עוצמה לא תקינה")
+            if not 0 <= v <= 100:
+                raise ValueError("עוצמה לא תקינה")
+        out[k] = v
+    if not out:
+        raise ValueError("בקשה לא תקינה")
+    return out
+
+
+def _remote_event_quick(body):
+    try:
+        fields = _remote_fields(body.get("fields"))
+    except ValueError as e:
+        return {"error": str(e)}, 400
+    req = {"day": body.get("day"), "uid": str(body.get("uid") or ""), "fields": fields}
+    if body.get("scope") == "today":
+        req["scope"] = "today"
+    if not req["uid"]:
+        return {"error": "בקשה לא תקינה"}, 400
+    return _call_view(api_quick_update_event, "PATCH", "/api/event/quick", req)
+
+
+def _remote_events_quick(body):
+    items = body.get("items")
+    if not isinstance(items, list) or not 1 <= len(items) <= 7:
+        return {"error": "בקשה לא תקינה"}, 400
+    try:
+        clean = [{"day": it.get("day"), "uid": str(it.get("uid") or ""), "fields": _remote_fields(it.get("fields"))}
+                 for it in items if isinstance(it, dict)]
+    except ValueError as e:
+        return {"error": str(e)}, 400
+    if len(clean) != len(items) or any(not c["uid"] for c in clean):
+        return {"error": "בקשה לא תקינה"}, 400
+    return _call_view(api_quick_update_many, "PATCH", "/api/events/quick", {"items": clean})
+
+
+def _remote_system(body):
+    if body.get("mode") not in ("enabled", "today", "indefinite"):
+        return {"error": "בקשה לא תקינה"}, 400
+    return _call_view(api_set_system, "POST", "/api/system", {"mode": body["mode"]})
+
+
+def _remote_silent_add(body):
+    start = str(body.get("date") or "")
+    if start == "today":
+        start = date.today().isoformat()
+    elif start == "tomorrow":
+        start = (date.today() + timedelta(days=1)).isoformat()
+    end = str(body.get("end_date") or start)
+    if not _valid_iso(start) or not _valid_iso(end):
+        return {"error": "תאריך לא תקין"}, 400
+    items = list(load_data().get("special_dates") or [])
+    items.append({"label": str(body.get("label") or "").strip()[:80] or "יום ללא צלצולים", "date": start, "end_date": end})
+    return _call_view(api_set_special_dates, "POST", "/api/special-dates", {"items": items})
+
+
+def _remote_silent_remove(body):
+    items = list(load_data().get("special_dates") or [])
+    keep = [it for it in items if str(it.get("id")) != str(body.get("sid") or "")]
+    if len(keep) == len(items):
+        return {"error": "היום הזה כבר לא ברשימה"}, 404
+    return _call_view(api_set_special_dates, "POST", "/api/special-dates", {"items": keep})
+
+
+def _remote_voice_add(body):
+    """הודעה מוקלטת מהאפליקציה: שומרים את ההקלטה (כמו בחלון האירוע) ומוסיפים אירוע "קול"."""
+    days = [d for d in DAY_ORDER if d in (body.get("days") or [])]
+    t = str(body.get("time") or "")
+    if not days or not _TIME_RE.match(t):
+        return {"error": "יש לבחור יום ושעה"}, 400
+    label = str(body.get("label") or "").strip()[:80] or "הודעה מוקלטת"
+    if body.get("audio") and not body.get("audio_b64"):
+        # הקלטה שמורה (נבחרה ברשימה באפליקציה)
+        value = _remote_audio_value(body.get("audio"))
+        if not value or not value.startswith(RECORDINGS_SUBDIR + "/") or not value.lower().endswith(".wav"):
+            return {"error": "ההקלטה השמורה כבר לא קיימת במחשב בית הספר"}, 404
+        try:
+            with wave.open(os.path.join(AUDIO_DIR, *value.split("/")), "rb") as w:
+                seconds = w.getnframes() / float(w.getframerate())
+        except Exception:
+            return {"error": "ההקלטה השמורה לא תקינה"}, 400
+        saved = {"value": value, "seconds": seconds}
+    else:
+        try:
+            raw = base64.b64decode(body.get("audio_b64") or "", validate=True)
+        except Exception:
+            return {"error": "ההקלטה לא תקינה"}, 400
+        saved, code = save_recording_bytes(raw, label)
+        if code != 200:
+            return saved, code
+    event = {"time": migrate_time(t), "label": label, "type": "Voice", "audio": saved["value"],
+             "volume": max(0, min(100, int(body.get("volume") or 90))), "duration_seconds": int(math.ceil(saved["seconds"])) + 1,
+             "enabled": True, "loop": False, "fade_in_s": 0, "fade_out_s": 0, "once": bool(body.get("once"))}
+    return _call_view(api_add_event, "POST", "/api/event", {"day": days[0], "days": days, "event": event})
+
+
+REMOTE_ADD_TYPES = ("Bell", "Music", "Exercise", "Message")
+
+
+def _remote_event_add(body):
+    """הוספת אירוע מהאפליקציה (צלצול, מוסיקה, תרגיל, הודעה כתובה). אירוע קול: voice_add."""
+    t = str(body.get("type") or "")
+    days = [d for d in DAY_ORDER if d in (body.get("days") or [])]
+    tm = str(body.get("time") or "")
+    if t not in REMOTE_ADD_TYPES or not days or not _TIME_RE.match(tm):
+        return {"error": "יש לבחור סוג, יום ושעה"}, 400
+    label = str(body.get("label") or "").strip()[:80] or {"Bell": "צלצול", "Music": "מוסיקה", "Exercise": "תרגיל", "Message": "הודעה"}[t]
+    ev = {"time": migrate_time(tm), "label": label, "type": t, "enabled": True}
+    if t == "Message":
+        ev.update(duration_seconds=60, msg_body=str(body.get("msg_body") or "")[:2000],
+                  msg_display="ticker" if body.get("msg_display") == "ticker" else "board")
+    else:
+        audio = _remote_audio_value(body.get("audio"))
+        if not audio:
+            return {"error": "יש לבחור קובץ שמע שקיים במחשב בית הספר"}, 400
+        try:
+            vol = int(body.get("volume", 85))
+            dur = int(body.get("duration_seconds") or 0)
+        except (TypeError, ValueError):
+            return {"error": "בקשה לא תקינה"}, 400
+        if not 0 <= vol <= 100 or not 1 <= dur <= 4 * 3600:
+            return {"error": "עוצמה או משך לא תקינים"}, 400
+        ev.update(audio=audio, volume=vol, duration_seconds=dur, loop=t == "Music", shuffle=True)
+    return _call_view(api_add_event, "POST", "/api/event", {"day": days[0], "days": days, "event": ev})
+
+
 def _remote_announce(body):
     try:
         raw = base64.b64decode(body.get("audio_b64") or "", validate=True)
@@ -2239,6 +2568,16 @@ def _remote_announce(body):
 REMOTE_ACTIONS = {
     "announce": _remote_announce,
     "announce_stop": lambda body: stop_announcement(),
+    "announce_replay": lambda body: replay_announcement(),
+    "event_add": _remote_event_add,
+    "system": _remote_system,
+    "event_quick": _remote_event_quick,
+    "events_quick": _remote_events_quick,
+    "silent_day_add": _remote_silent_add,
+    "silent_day_remove": _remote_silent_remove,
+    "test_sound": lambda body: _call_view(api_test_sound, "POST", "/api/test-sound", {}),
+    "test_sound_stop": lambda body: _call_view(api_test_sound, "POST", "/api/test-sound", {"action": "stop"}),
+    "voice_add": _remote_voice_add,
 }
 
 
@@ -2254,7 +2593,12 @@ def api_remote_execute():
     if not handler:
         return jsonify({"error": "הפעולה לא נתמכת בגרסה שמותקנת במחשב בית הספר"}), 400
     g.remote_actor = "%s (מהאפליקציה)" % user["name"]
-    resp, code = handler(body)
+    g.remote_user = user
+    try:
+        resp, code = handler(body)
+    except Exception as e:
+        logging.exception(f"פעולה מהאפליקציה נכשלה: {e}")
+        resp, code = {"error": "הפעולה נכשלה במחשב בית הספר"}, 500
     return jsonify(resp), code
 
 
@@ -2355,6 +2699,169 @@ def api_browse_resolve():
         return guard
     body = request.get_json(force=True)
     return jsonify({"value": to_stored_audio_value(body.get("path", ""))})
+
+
+# ============================================================
+# עורך השיר: חיתוך קטע מתוך קובץ שמע (audio/Clips)
+# הדפדפן מציג את גרף הגלים, מסמן התחלה וסיום ומשמיע את הקטע; השרת מבצע את החיתוך עצמו
+# בהעתקת פריימים (MP3) או דגימות (WAV) - בלי קידוד מחדש, בלי ספריות חדשות ובלי לגעת במנוע.
+# ה-Fade לא נשרף לקובץ: המנוע עושה אותו לפי fade_in_s / fade_out_s של האירוע.
+# ============================================================
+CLIPS_SUBDIR = "Clips"
+CLIPS_DIR = os.path.join(AUDIO_DIR, CLIPS_SUBDIR)
+
+
+def audio_value_path(value):
+    """נתיב מלא לקובץ שמע לפי ערך שדה audio - אותו פענוח שהמנוע עושה. None אם אינו קובץ קיים."""
+    value = str(value or "").strip()
+    if not value:
+        return None
+    if os.path.isabs(value) or (len(value) > 1 and value[1] == ":"):
+        if os.path.isfile(value):
+            return os.path.abspath(value)
+        local = os.path.join(AUDIO_DIR, os.path.basename(value.replace("\\", "/").rstrip("/")))
+        return os.path.abspath(local) if os.path.isfile(local) else None
+    if ".." in value.replace("\\", "/").split("/"):
+        return None                        # לא יוצאים מתיקיית audio דרך נתיב יחסי
+    path = os.path.join(AUDIO_DIR, value)
+    return os.path.abspath(path) if os.path.isfile(path) else None
+
+
+def list_clips():
+    out = []
+    try:
+        for name in sorted(os.listdir(CLIPS_DIR), key=str.lower):
+            path = os.path.join(CLIPS_DIR, name)
+            if not name.lower().endswith(AUDIO_EXTENSIONS) or not os.path.isfile(path):
+                continue
+            out.append({"name": os.path.splitext(name)[0], "value": CLIPS_SUBDIR + "/" + name,
+                        "seconds": audio_trim.probe(path)["seconds"],
+                        "modified": datetime.fromtimestamp(os.path.getmtime(path)).isoformat(timespec="seconds")})
+    except OSError:
+        pass
+    out.sort(key=lambda c: c["modified"], reverse=True)
+    return out
+
+
+@app.route("/api/audio/raw", methods=["GET"])
+def api_audio_raw():
+    """הגשת קובץ שמע לדפדפן (לגרף הגלים ולהאזנה בעורך). עורכים בלבד."""
+    guard = require_editor()
+    if guard:
+        return guard
+    path = audio_value_path(request.args.get("v"))
+    if not path or not path.lower().endswith(AUDIO_EXTENSIONS):
+        return jsonify({"error": "הקובץ לא נמצא במחשב"}), 404
+    return send_file(path, conditional=True)
+
+
+@app.route("/api/audio/probe", methods=["GET"])
+def api_audio_probe():
+    """אורך קובץ השמע בשניות - גם כשהדפדפן לא מצליח לפענח אותו."""
+    guard = require_editor()
+    if guard:
+        return guard
+    path = audio_value_path(request.args.get("v"))
+    if not path:
+        return jsonify({"error": "הקובץ לא נמצא במחשב"}), 404
+    info = audio_trim.probe(path)
+    info["name"] = os.path.basename(path)
+    info["bytes"] = os.path.getsize(path)
+    info["trimmable"] = path.lower().endswith((".mp3", ".wav"))
+    return jsonify(info)
+
+
+@app.route("/api/audio/clips", methods=["GET"])
+def api_audio_clips():
+    return jsonify({"clips": list_clips(), "max_seconds": audio_trim.MAX_CLIP_SECONDS})
+
+
+@app.route("/api/audio/cut", methods=["POST"])
+def api_audio_cut():
+    """חיתוך קטע: {source, start, end, name}. הקטע נשמר כקובץ חדש ב-audio/Clips והמקור לא משתנה."""
+    guard = require_editor()
+    if guard:
+        return guard
+    body = request.get_json(silent=True) or {}
+    src = audio_value_path(body.get("source"))
+    if not src:
+        return jsonify({"error": "קובץ המקור לא נמצא במחשב"}), 404
+    try:
+        start = float(body.get("start") or 0)
+        end = float(body.get("end") or 0)
+    except (TypeError, ValueError):
+        return jsonify({"error": "נקודות ההתחלה והסיום לא תקינות"}), 400
+    ext = os.path.splitext(src)[1].lower()
+    base = _BAD_FILENAME_CHARS.sub(" ", str(body.get("name") or "")).strip(" .")
+    base = re.sub(r"\s+", " ", base)[:60]
+    if base.lower().endswith(ext):
+        base = base[:-len(ext)].strip(" .")
+    if not base:
+        base = "%s (%s עד %s)" % (os.path.splitext(os.path.basename(src))[0][:30],
+                                  clip_stamp(start), clip_stamp(end))
+    os.makedirs(CLIPS_DIR, exist_ok=True)
+    name, n = base + ext, 1
+    while os.path.exists(os.path.join(CLIPS_DIR, name)):
+        n += 1
+        name = "%s (%d)%s" % (base, n, ext)
+    dst = os.path.join(CLIPS_DIR, name)
+    try:
+        seconds = audio_trim.trim(src, dst, start, end)
+    except audio_trim.TrimError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        logging.info("שגיאה בחיתוך קטע מ-%s: %s" % (src, e))
+        try:
+            os.remove(dst)
+        except OSError:
+            pass
+        return jsonify({"error": "החיתוך נכשל (%s)" % e}), 500
+    value = CLIPS_SUBDIR + "/" + name
+    append_action_log("audio_cut", "קטע חדש נחתך מ-'%s' (%s עד %s, %.1f שניות) ונשמר כ-'%s'"
+                      % (os.path.basename(src), clip_stamp(start), clip_stamp(end), seconds, name))
+    logging.info("חיתוך קטע: %s [%s-%s] -> %s (%.1f שנ'), מאת: %s"
+                 % (src, clip_stamp(start), clip_stamp(end), value, seconds, actor_name()))
+    return jsonify({"ok": True, "value": value, "name": os.path.splitext(name)[0],
+                    "seconds": round(seconds, 2), "clips": list_clips()})
+
+
+def clip_stamp(seconds):
+    """0.00 / 1.12 - חותמת זמן לשם קובץ (בלי נקודתיים, שאסורות בשם קובץ ב-Windows)."""
+    seconds = max(0, int(round(float(seconds or 0))))
+    return "%d.%02d" % (seconds // 60, seconds % 60)
+
+
+@app.route("/api/audio/clips/delete", methods=["POST"])
+def api_delete_clip():
+    """מחיקת קטע שנחתך. לא מוחקים קטע שמשמש אירוע פעיל."""
+    guard = require_editor()
+    if guard:
+        return guard
+    value = str((request.get_json(silent=True) or {}).get("value") or "").replace("\\", "/")
+    name = value[len(CLIPS_SUBDIR) + 1:] if value.startswith(CLIPS_SUBDIR + "/") else ""
+    if not name or "/" in name or name.startswith(".") or not name.lower().endswith(AUDIO_EXTENSIONS) \
+            or _BAD_FILENAME_CHARS.search(name):
+        return jsonify({"error": "קטע לא תקין"}), 400
+    path = os.path.join(CLIPS_DIR, name)
+    if not os.path.isfile(path):
+        return jsonify({"error": "הקטע כבר לא קיים"}), 404
+    data = load_data()
+    active = []
+    for day in DAY_ORDER:
+        for ev in data["weekly_schedule"].get(day, []):
+            if os.path.basename(str(ev.get("audio") or "").replace("\\", "/")) == name and ev.get("enabled", True) is not False:
+                active.append("%s %s · %s" % (DAY_HEB[day], short_time(ev.get("time")), ev.get("label", "")))
+    if active:
+        more = " ועוד %d" % (len(active) - 3) if len(active) > 3 else ""
+        return jsonify({"error": "הקטע משמש ב-%d אירועים פעילים (%s%s). החליפו בהם את הקובץ, "
+                                 "או השביתו / מחקו אותם, ואז אפשר למחוק." % (len(active), ", ".join(active[:3]), more),
+                        "in_use": len(active)}), 409
+    try:
+        os.remove(path)
+    except OSError as e:
+        return jsonify({"error": "לא ניתן למחוק את הקובץ (%s)" % e}), 500
+    append_action_log("audio_cut_delete", "קטע נמחק: %s" % name)
+    return jsonify({"ok": True, "clips": list_clips()})
 
 
 # ============================================================

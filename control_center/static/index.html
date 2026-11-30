@@ -401,12 +401,16 @@ table.tbl { width: 100%; border-collapse: collapse; }
       </div>
     </section>
     <section id="page-mail" class="hidden">
-      <div class="page-head"><div><h1>מייל המערכת</h1><div class="sub">מכאן נשלחים קודי הכניסה למורשי העריכה באפליקציה</div></div></div>
+      <div class="page-head"><div><h1>מייל המערכת</h1><div class="sub">מכאן נשלחים קודי הכניסה למורשי העריכה באפליקציה וההתראות האוטומטיות</div></div></div>
       <div class="panel" style="max-width:640px"><div class="panel-b grid2" id="mail-form">
         <div class="field span2"><label>כתובת Gmail של המערכת</label><input name="user" type="email" dir="ltr" placeholder="name@gmail.com"></div>
         <div class="field span2"><label>סיסמת אפליקציה (16 אותיות) <span class="muted" id="mail-pw-state"></span></label>
           <input name="app_password" type="password" dir="ltr" autocomplete="new-password" placeholder="השאירו ריק כדי לא לשנות"></div>
         <div class="field span2"><label>שם השולח שיופיע במייל</label><input name="from_name" value="עת רצון"></div>
+        <div class="field span2"><label>התראות אוטומטיות אל <span class="muted">(ריק = לכתובת המערכת)</span></label>
+          <input name="alert_to" type="email" dir="ltr" placeholder="name@gmail.com"></div>
+        <label class="span2" style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" name="auto_alerts" checked>
+          לשלוח במייל: תקלה קריטית בבית ספר (ומתי נפתרה), רישיון שפוקע בעוד 30 ו-14 יום, דוח שבועי ביום ראשון</label>
         <div class="span2" style="display:flex;gap:8px"><button class="btn primary" id="mail-save">שמירה</button></div>
       </div>
       <div class="panel-b" style="border-top:1px solid var(--line);display:flex;gap:8px;align-items:end;flex-wrap:wrap">
@@ -449,11 +453,13 @@ async function loadMail() {
   try {
     const r = await api("/api/settings/mail");
     $("[name=user]", f).value = r.user || ""; $("[name=from_name]", f).value = r.from_name || "עת רצון";
+    $("[name=alert_to]", f).value = r.alert_to || ""; $("[name=auto_alerts]", f).checked = r.auto_alerts !== false;
     $("[name=app_password]", f).value = "";
     $("#mail-pw-state").textContent = r.has_password ? "· שמורה" : "· עוד לא הוזנה";
   } catch (e) { toast(e.message, true); }
   $("#mail-save").onclick = async () => {
-    const body = { user: $("[name=user]", f).value.trim(), from_name: $("[name=from_name]", f).value.trim(), app_password: $("[name=app_password]", f).value };
+    const body = { user: $("[name=user]", f).value.trim(), from_name: $("[name=from_name]", f).value.trim(), app_password: $("[name=app_password]", f).value,
+      alert_to: $("[name=alert_to]", f).value.trim(), auto_alerts: $("[name=auto_alerts]", f).checked };
     try { await api("/api/settings/mail", { method: "POST", body }); toast("נשמר"); loadMail(); } catch (e) { toast(e.message, true); }
   };
   $("#mail-test").onclick = async () => {
@@ -802,6 +808,7 @@ async function openCustomer(id, silent) {
           ${select("payment_status", "תשלום", opt(state.meta.payment_statuses, c.payment_status))}
           ${field("monthly_price", "מחיר חודשי (₪)", "number")}
           ${field("max_editors", "מורשי עריכה (מכסה)", "number")}
+          ${select("addon_display", "תוסף: לוח הצגה למסכים", opt({ "0": "לא פעיל", "1": "פעיל" }, String(c.addon_display || 0)))}
           <div class="field span3"><label>הערות</label><textarea name="notes" ${owner ? "" : "disabled"}>${esc(c.notes || "")}</textarea></div>
         </div>
         <div class="panel-b"><div class="notice info" style="font-size:12px;line-height:1.6">המחשב מקבל את הרישיון החתום בדיווח הבא (תוך דקה).

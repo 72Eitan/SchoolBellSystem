@@ -27,3 +27,14 @@ test_sound_state.json
 session_secret.key
 # editors of this institution (names + password hashes)
 users.json
+
+# display board add-on: uploaded pictures / videos (large) and the kiosk browser profile
+display_media/
+.display_window/
+audio_device_state.json
+# recordings made from the PC / app (large WAV, private voices)
+audio/Recordings/
+# weekly backups of the control center data (license signing key, passwords) - never to GitHub
+control_center_backups/
+# song editor: clips cut by the customer (can be large, customer content)
+audio/Clips/

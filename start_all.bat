@@ -48,6 +48,10 @@ rem stop_all does not stop it - it keeps reporting even when the bells are stopp
 if exist "%APP_DIR%\cloud_config.json" echo       Starting cloud reporter in the background - status and remote updates...
 if exist "%APP_DIR%\cloud_config.json" start "" /min "%PYW%" "%APP_DIR%\src\cloud_reporter.py"
 
+rem Display board add-on (corridor screens) - only if it was set up on this PC (display_board.json exists).
+rem A separate background process: if it fails, the bells keep working. Management: http://localhost:8510/admin
+if exist "%APP_DIR%\display_board.json" start "" /min "%PYW%" "%APP_DIR%\src\display_server.py"
+
 echo [3/3] Opening the management screen...
 rem App window: Chrome or Edge (version 109 is the last on Windows 7 - fine). Otherwise Firefox / default browser.
 set "BROWSER="

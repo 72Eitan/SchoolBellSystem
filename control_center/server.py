@@ -40,7 +40,7 @@ from flask import Flask, g, send_file, has_request_context, jsonify, request, se
 import ed25519_pure as ed
 from werkzeug.security import check_password_hash, generate_password_hash
 
-APP_VERSION = "2026.11.16-cc7"
+APP_VERSION = "2026.11.26-cc14"
 PORT = 8600
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -228,6 +228,9 @@ CREATE TABLE IF NOT EXISTS rollouts (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (release_id, customer_id)
 );
+CREATE TABLE IF NOT EXISTS notify_state (
+    key TEXT PRIMARY KEY, value TEXT, at TEXT
+);
 CREATE TABLE IF NOT EXISTS audit (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     at TEXT NOT NULL,
@@ -269,12 +272,16 @@ def init_db():
         if col not in cols:
             conn.execute("ALTER TABLE customers ADD COLUMN %s TEXT" % col)
     bcols = {r["name"] for r in conn.execute("PRAGMA table_info(boards)")}
+    if "assets_json" not in bcols:       # רשימות קבצים / הקלטות למורשי העריכה (לא לצופים)
+        conn.execute("ALTER TABLE boards ADD COLUMN assets_json TEXT NOT NULL DEFAULT '{}'")
     if "editors_json" not in bcols:
         conn.execute("ALTER TABLE boards ADD COLUMN editors_json TEXT NOT NULL DEFAULT '[]'")
     if "app_active_at" not in bcols:
         conn.execute("ALTER TABLE boards ADD COLUMN app_active_at TEXT")
     if "max_editors" not in cols:
         conn.execute("ALTER TABLE customers ADD COLUMN max_editors INTEGER DEFAULT %d" % DEFAULT_MAX_EDITORS)
+    if "addon_display" not in cols:      # תוסף בתשלום: לוח הצגה למסכי המסדרון
+        conn.execute("ALTER TABLE customers ADD COLUMN addon_display INTEGER DEFAULT 0")
     # ניסיון בלי תאריך סיום = 30 יום מיום היצירה (כך זה גם מוצג בדשבורד)
     conn.execute("UPDATE customers SET license_expires = date(created_at, '+%d day') "
                  "WHERE license_status='trial' AND (license_expires IS NULL OR license_expires='')" % TRIAL_DAYS)
@@ -321,6 +328,11 @@ def license_payload(c):
         me = DEFAULT_MAX_EDITORS
     if me != DEFAULT_MAX_EDITORS:
         p["me"] = me
+    try:      # תוספים בתשלום. נשלח רק כשיש, כדי שהקוד הידני יישאר קצר
+        if int(c["addon_display"] or 0):
+            p["ad"] = ["display"]
+    except (KeyError, IndexError, TypeError, ValueError):
+        pass
     return p
 
 
@@ -730,13 +742,13 @@ def api_overview():
 
 EDITABLE_FIELDS = ("name", "sector", "institution_type", "country", "city", "address", "contact_name",
                    "phone", "email", "network_id", "plan", "license_status", "license_expires",
-                   "payment_status", "monthly_price", "notes", "status", "max_editors")
+                   "payment_status", "monthly_price", "notes", "status", "max_editors", "addon_display")
 
 
 FIELD_LABELS = {"name": "שם", "sector": "מגזר", "institution_type": "סוג מוסד", "country": "ארץ", "city": "עיר",
                 "address": "כתובת", "contact_name": "איש קשר", "phone": "טלפון", "email": "דוא\"ל", "network_id": "רשת",
                 "plan": "מסלול", "license_status": "רישיון", "license_expires": "רישיון עד", "payment_status": "תשלום",
-                "monthly_price": "מחיר", "notes": "הערות", "status": "סטטוס", "max_editors": "מורשי עריכה"}
+                "monthly_price": "מחיר", "notes": "הערות", "status": "סטטוס", "max_editors": "מורשי עריכה", "addon_display": "תוסף לוח הצגה"}
 
 
 def clean_customer_fields(body):
@@ -752,6 +764,8 @@ def clean_customer_fields(body):
                 v = float(v or 0)
             except (TypeError, ValueError):
                 raise ValueError("מחיר חודשי לא תקין")
+        elif k == "addon_display":
+            v = 1 if str(v).strip().lower() in ("1", "true", "on", "yes") else 0
         elif k == "max_editors":
             try:
                 v = DEFAULT_MAX_EDITORS if v in (None, "") else int(v)
@@ -1254,6 +1268,10 @@ def api_agent_heartbeat():
                  (c["id"], iso(now), 1 if payload.get("engine_alive", True) else 0))
     if not app.config.get("BACKUP_THREAD"):
         maybe_backup()
+    try:
+        maybe_automations(conn, now)
+    except Exception as e:          # מייל / התראה לעולם לא מפילים דיווח של בית ספר
+        print("automations:", e)
     if random.random() < 0.01:   # ניקוי היסטוריה ישנה מדי פעם
         conn.execute("DELETE FROM heartbeats WHERE received_at < ?", (iso(now - timedelta(days=HEARTBEAT_KEEP_DAYS)),))
     offer = update_offer(conn, c, payload.get("version"))
@@ -1302,6 +1320,11 @@ def api_agent_board():
         if body.get("rotate"):
             conn.execute("UPDATE boards SET view_token=? WHERE customer_id=?", (new_view_token(), c["id"]))
             audit(conn, "view_link_rotate", "קישור הצפייה הוחלף מבית הספר", c["id"], username="(מחשב)")
+        assets = body.get("assets")
+        if isinstance(assets, dict):
+            raw_assets = json.dumps(assets, ensure_ascii=False)
+            if len(raw_assets.encode("utf-8")) <= BOARD_MAX_BYTES:
+                conn.execute("UPDATE boards SET assets_json=? WHERE customer_id=?", (raw_assets, c["id"]))
         eds = body.get("editors")
         if isinstance(eds, list):
             clean = [{"id": str(e.get("id", ""))[:20], "name": str(e.get("name", ""))[:40],
@@ -1338,7 +1361,9 @@ def view_page(token):
     if not row:
         return app.response_class("<h2 dir='rtl' style='font-family:sans-serif'>הקישור לא תקין או הוחלף. בקשו קישור חדש מבית הספר.</h2>",
                                   status=404, mimetype="text/html")
-    return send_from_directory(STATIC_DIR, "viewer.html")
+    resp = send_from_directory(STATIC_DIR, "viewer.html")
+    resp.headers["Cache-Control"] = "no-cache"          # אחרי עדכון האתר הטלפון מקבל מיד את הגרסה החדשה
+    return resp
 
 
 @app.route("/v/<token>/manifest.json")
@@ -1420,7 +1445,8 @@ def api_mail_settings():
     if request.method == "GET":
         cfg = mail_cfg()
         return jsonify({"ok": True, "user": cfg.get("user", ""), "from_name": cfg.get("from_name", "עת רצון"),
-                        "has_password": bool(cfg.get("app_password"))})
+                        "has_password": bool(cfg.get("app_password")), "alert_to": cfg.get("alert_to", ""),
+                        "auto_alerts": cfg.get("auto_alerts", True)})
     body = request.get_json(force=True) or {}
     cfg = mail_cfg()
     user = str(body.get("user") or "").strip()
@@ -1428,6 +1454,12 @@ def api_mail_settings():
         return api_error("כתובת מייל לא תקינה")
     cfg["user"] = user
     cfg["from_name"] = str(body.get("from_name") or "עת רצון").strip()[:60]
+    alert_to = str(body.get("alert_to") or "").strip()
+    if alert_to and not re.match(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$", alert_to):
+        return api_error("כתובת ההתראות לא תקינה")
+    cfg["alert_to"] = alert_to
+    if "auto_alerts" in body:
+        cfg["auto_alerts"] = bool(body.get("auto_alerts"))
     pw = re.sub(r"\s+", "", str(body.get("app_password") or ""))
     if pw:
         cfg["app_password"] = pw
@@ -1568,9 +1600,16 @@ def api_app_me(token):
 # (שבודק שוב שהמורשה עדיין מורשה, רושם בלוג בשמו) ומחזיר תוצאה. אף אחד מבחוץ לא ניגש למחשב בבית הספר.
 # פקודה שלא נאספה תוך CMD_TTL_SECONDS מתבטלת - כדי שכריזה או צלצול לא יושמעו באיחור.
 # כריזה: "clip" = הקלטה שנשלחת כקובץ. בעתיד "live" (שידור חי) ידרוש שרת עם חיבור רציף; הפקודה, ההרשאות והלוג יישארו כאן.
-APP_ACTIONS = {"announce", "announce_stop"}
+APP_ACTIONS = {"announce", "announce_stop", "announce_replay", "event_add", "voice_add", "system", "event_quick", "events_quick",
+               "silent_day_add", "silent_day_remove", "test_sound", "test_sound_stop"}
+PAYLOAD_ACTIONS = {"announce", "voice_add"}            # עם קובץ שמע - נקודות קצה משלהן
+ACTION_NAMES = {"announce": "כריזה", "announce_stop": "עצירת כריזה", "announce_replay": "השמעה חוזרת של כריזה", "event_add": "הוספת אירוע", "voice_add": "הוספת הודעה מוקלטת", "system": "מצב מערכת",
+                "event_quick": "שינוי אירוע", "events_quick": "שינוי אירוע בכמה ימים", "silent_day_add": "יום ללא צלצולים",
+                "silent_day_remove": "ביטול יום ללא צלצולים", "test_sound": "צלצול ידני", "test_sound_stop": "עצירת צלצול ידני"}
+VOICE_MAX_SECONDS = 120
+VOICE_MAX_BYTES = 5 * 1024 * 1024
 CMD_TTL_SECONDS = 90
-CMD_MAX_PER_10MIN = 20
+CMD_MAX_PER_10MIN = 40
 CMD_PC_OFFLINE_SECONDS = 150
 CMD_KEEP_DAYS = 30
 APP_FAST_MINUTES = 10                 # כמה זמן אחרי פעילות של מורשה באפליקציה המחשב בודק פקודות בקצב מהיר
@@ -1609,7 +1648,7 @@ def queue_command(conn, row, ed, action, params=None, payload=None):
             (row["customer_id"], ed["id"], ed["name"], int(ed.get("v", 1)), action,
              json.dumps(params or {}, ensure_ascii=False), payload, iso(utcnow())))
         conn.execute("UPDATE boards SET app_active_at=? WHERE customer_id=?", (iso(utcnow()), row["customer_id"]))
-        audit(conn, "app_command", "%s: %s" % (ed["name"], {"announce": "כריזה", "announce_stop": "עצירת כריזה"}.get(action, action)),
+        audit(conn, "app_command", "%s: %s" % (ed["name"], ACTION_NAMES.get(action, action)),
               row["customer_id"], username=ed["name"])
         conn.commit()
     return cur.lastrowid, None
@@ -1648,6 +1687,70 @@ def api_app_announce(token):
     if seconds > ANNOUNCE_MAX_SECONDS + 2:
         return api_error("כריזה מוגבלת ל-%d שניות" % ANNOUNCE_MAX_SECONDS)
     cid, err = queue_command(conn, row, ed, "announce", {"source": "clip", "seconds": round(seconds, 1)}, payload=sqlite3.Binary(raw))
+    return err or jsonify({"ok": True, "id": cid, "seconds": round(seconds, 1)})
+
+
+@app.route("/api/app/<token>/command", methods=["POST"])
+def api_app_command(token):
+    """פעולת עריכה מהאפליקציה: {action, params}. מחשב בית הספר בודק שוב הרשאה ותקינות ומבצע (עם Undo ולוג בשם המורשה)."""
+    conn, row = _board_by_token(token)
+    if not row:
+        return api_error("לא נמצא", 404)
+    ed = app_editor(conn, row)
+    if not ed:
+        return api_error("יש להתחבר כמורשה עריכה", 401)
+    body = request.get_json(force=True, silent=True) or {}
+    action = str(body.get("action") or "")
+    params = body.get("params") if isinstance(body.get("params"), dict) else {}
+    with_file = action in PAYLOAD_ACTIONS and not (action == "voice_add" and isinstance(params.get("audio"), str) and params.get("audio"))
+    if action not in APP_ACTIONS or with_file or len(json.dumps(params, ensure_ascii=False)) > 4000:
+        return api_error("בקשה לא תקינה")
+    cid, err = queue_command(conn, row, ed, action, params)
+    return err or jsonify({"ok": True, "id": cid})
+
+
+@app.route("/api/app/<token>/assets")
+def api_app_assets(token):
+    """למורשה מחובר בלבד: קובצי השמע וההקלטות השמורות במחשב בית הספר, וקובץ + עוצמה לכל אירוע."""
+    conn, row = _board_by_token(token)
+    if not row:
+        return api_error("לא נמצא", 404)
+    if not app_editor(conn, row):
+        return api_error("יש להתחבר כמורשה עריכה", 401)
+    try:
+        assets = json.loads(row["assets_json"] or "{}")
+    except (ValueError, TypeError, IndexError, KeyError):
+        assets = {}
+    resp = jsonify({"ok": True, "assets": assets})
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.route("/api/app/<token>/voice", methods=["POST"])
+def api_app_voice(token):
+    """הודעה מוקלטת מתוזמנת מהאפליקציה. גוף הבקשה: WAV. p (בכתובת): {label, days, time, once}."""
+    conn, row = _board_by_token(token)
+    if not row:
+        return api_error("לא נמצא", 404)
+    ed = app_editor(conn, row)
+    if not ed:
+        return api_error("יש להתחבר כמורשה עריכה", 401)
+    try:
+        params = json.loads(request.args.get("p") or "{}")
+    except ValueError:
+        params = None
+    if not isinstance(params, dict) or len(json.dumps(params, ensure_ascii=False)) > 1000:
+        return api_error("בקשה לא תקינה")
+    raw = request.get_data(cache=False)
+    if not raw or len(raw) > VOICE_MAX_BYTES:
+        return api_error("ההקלטה ריקה או ארוכה מדי", 413)
+    seconds = _wav_seconds(raw)
+    if seconds is None or seconds < 0.5:
+        return api_error("ההקלטה לא תקינה או קצרה מדי")
+    if seconds > VOICE_MAX_SECONDS + 2:
+        return api_error("הקלטה מוגבלת ל-%d שניות" % VOICE_MAX_SECONDS)
+    params = {k: params.get(k) for k in ("label", "days", "time", "once", "volume")}
+    cid, err = queue_command(conn, row, ed, "voice_add", params, payload=sqlite3.Binary(raw))
     return err or jsonify({"ok": True, "id": cid, "seconds": round(seconds, 1)})
 
 
@@ -1966,6 +2069,230 @@ def api_backup_download():
     path = backup_now()
     _last_backup["t"] = datetime.now()
     return send_from_directory(BACKUP_DIR, os.path.basename(path), as_attachment=True)
+
+
+# ------------------------------------------------------------------ משימות אוטומטיות של מרכז הבקרה
+# רצות "על הדרך" מתוך דיווחי בתי הספר (אין במסלול החינמי תהליך רקע), לכל היותר פעם ב-2 דקות:
+#   1. מייל על תקלה קריטית חדשה בבית ספר, ומייל כשהיא נפתרה (פעם אחת לכל תקלה).
+#   2. תזכורת במייל 30 ו-14 יום לפני שרישיון של לקוח פוקע.
+#   3. דוח שבועי ביום ראשון בבוקר.
+# המיילים נשלחים ברקע (thread), כדי שדיווח בית הספר לא יחכה ל-Gmail. כתובת: "התראות אל" בהגדרות המייל,
+# ואם ריקה - כתובת מייל המערכת עצמה.
+AUTO_EVERY_SECONDS = 120
+LICENSE_REMIND_DAYS = (30, 14)
+WEEKLY_REPORT_UTC_HOUR = 5        # ראשון 07:00/08:00 שעון ישראל
+
+
+def _ns_get(conn, key, default=None):
+    row = conn.execute("SELECT value FROM notify_state WHERE key=?", (key,)).fetchone()
+    return row["value"] if row else default
+
+
+def _ns_set(conn, key, value):
+    conn.execute("INSERT INTO notify_state(key, value, at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET "
+                 "value=excluded.value, at=excluded.at", (key, value, iso(utcnow())))
+
+
+def _ns_claim(conn, key, value, below=None):
+    """תופס הרצה פעם אחת גם כשיש כמה תהליכי שרת: מצליח רק אם הערך השמור קטן מ-below (ברירת מחדל: value)."""
+    conn.execute("INSERT OR IGNORE INTO notify_state(key, value, at) VALUES (?, '', '')", (key,))
+    cur = conn.execute("UPDATE notify_state SET value=?, at=? WHERE key=? AND value < ?",
+                       (value, iso(utcnow()), key, below if below is not None else value))
+    return cur.rowcount == 1
+
+
+def alert_recipient():
+    cfg = mail_cfg()
+    if not cfg.get("user") or not cfg.get("app_password") or cfg.get("auto_alerts") is False:
+        return ""
+    return cfg.get("alert_to") or cfg.get("user")
+
+
+def _send_async(to, subject, text):
+    def run():
+        ok, msg = send_mail(to, subject, text)
+        if not ok:
+            print("automation mail failed:", subject, msg)
+    threading.Thread(target=run, daemon=True).start()
+
+
+def critical_now(conn, now):
+    """{"<id>:<kind>": {"name", "text"}} - התקלות הקריטיות עכשיו אצל לקוחות פעילים."""
+    out, online = {}, set()
+    rows = conn.execute("SELECT * FROM customers WHERE status NOT IN ('archived', 'pending')").fetchall()
+    upd = latest_updates()
+    for c in rows:
+        h = compute_health(c, now, upd)
+        if h["connectivity"] == "online":
+            online.add(str(c["id"]))
+        for a in h["alerts"]:
+            if a["level"] == "critical":
+                out["%d:%s" % (c["id"], a["kind"])] = {"name": c["name"], "text": a["text"]}
+    return out, online
+
+
+def critical_mail(conn, now):
+    """מחזיר (נושא, טקסט) אם יש תקלה קריטית חדשה או תקלה שנפתרה מאז הבדיקה הקודמת; אחרת None."""
+    try:
+        before = json.loads(_ns_get(conn, "critical_open", "{}") or "{}")
+    except ValueError:
+        before = {}
+    cur, online = critical_now(conn, now)
+    new = [k for k in cur if k not in before]
+    gone = []
+    keep = dict(cur)
+    for k in before:
+        if k in cur:
+            continue
+        cid, kind = k.split(":", 1)
+        # תקלה במחשב שנעלמה רק כי המחשב כבה / התנתק - עוד לא "נפתרה". נחשבת נפתרה כשהמחשב מדווח שוב בלעדיה.
+        still_customer = conn.execute("SELECT 1 FROM customers WHERE id=? AND status NOT IN ('archived','pending')",
+                                      (int(cid),)).fetchone()
+        if kind != "license" and cid not in online and still_customer:
+            keep[k] = before[k]
+        else:
+            gone.append(k)
+    _ns_set(conn, "critical_open", json.dumps(keep, ensure_ascii=False))
+    if not new and not gone:
+        return None
+    lines = []
+    if new:
+        lines.append("תקלה קריטית:")
+        lines += ["  • %s - %s" % (cur[k]["name"], cur[k]["text"]) for k in new]
+    if gone:
+        lines.append("נפתר:")
+        lines += ["  • %s - %s" % (before[k].get("name", ""), before[k].get("text", "")) for k in gone]
+    if new:
+        subj = "עת רצון - תקלה קריטית: " + ", ".join(sorted(set(cur[k]["name"] for k in new)))[:120]
+    else:
+        subj = "עת רצון - התקלה נפתרה: " + ", ".join(sorted(set(before[k].get("name", "") for k in gone)))[:120]
+    lines += ["", "פתוחות עכשיו: %d" % len(keep), "מרכז הבקרה: %s" % (app.config.get("PUBLIC_URL") or "")]
+    return subj, "\n".join(lines)
+
+
+def license_mail(conn, now):
+    """תזכורת 30 / 14 יום לפני פקיעת רישיון. פעם אחת לכל לקוח, סף ותאריך פקיעה."""
+    today = now.date()
+    items = []
+    for c in conn.execute("SELECT id, name, license_expires, license_status FROM customers "
+                          "WHERE status != 'archived' AND license_expires IS NOT NULL AND license_expires != ''").fetchall():
+        try:
+            days = (datetime.strptime(c["license_expires"], "%Y-%m-%d").date() - today).days
+        except ValueError:
+            continue
+        if days < 0:
+            continue
+        for limit in sorted(LICENSE_REMIND_DAYS):          # 14 לפני 30: מי שכבר בתוך 14 מקבל תזכורת אחת
+            if days <= limit:
+                key = "lic:%d:%s:%d" % (c["id"], c["license_expires"], limit)
+                if _ns_get(conn, key) is None:
+                    for other in LICENSE_REMIND_DAYS:      # גם הסף הגבוה נחשב "נשלח"
+                        if other >= limit:
+                            _ns_set(conn, "lic:%d:%s:%d" % (c["id"], c["license_expires"], other), "1")
+                    items.append("  • %s - הרישיון (%s) פוקע ב-%s, בעוד %d ימים" % (
+                        c["name"], LICENSE_STATUSES.get(c["license_status"], c["license_status"]),
+                        fmt_day(c["license_expires"]), days))
+                break
+    if not items:
+        return None
+    return ("עת רצון - רישיונות שפוקעים בקרוב (%d)" % len(items),
+            "רישיונות שצריך לחדש:\n" + "\n".join(items) + "\n\nמרכז הבקרה: %s" % (app.config.get("PUBLIC_URL") or ""))
+
+
+def weekly_mail(conn, now):
+    rows = conn.execute("SELECT * FROM customers WHERE status != 'archived'").fetchall()
+    upd = latest_updates()
+    n = {"total": 0, "online": 0, "critical": 0, "warning": 0, "never": 0}
+    crit, warn, versions = [], [], {}
+    for c in rows:
+        h = compute_health(c, now, upd)
+        n["total"] += 1
+        n["online"] += h["connectivity"] == "online"
+        n["never"] += h["connectivity"] == "never"
+        n[h["health"]] = n.get(h["health"], 0) + 1
+        for a in h["alerts"]:
+            if a["level"] == "critical":
+                crit.append("  • %s - %s" % (c["name"], a["text"]))
+            elif a["level"] == "warning":
+                warn.append("  • %s - %s" % (c["name"], a["text"]))
+        v = h["payload"].get("version")
+        if v:
+            versions[v] = versions.get(v, 0) + 1
+    since = iso(now - timedelta(days=7))
+    beats = conn.execute("SELECT COUNT(DISTINCT customer_id) n FROM heartbeats WHERE received_at >= ?", (since,)).fetchone()["n"]
+    fb = conn.execute("SELECT COUNT(*) n FROM feedback WHERE created_at >= ?", (since,)).fetchone()["n"]
+    text = ["דוח שבועי - %s" % now.strftime("%d/%m/%Y"), "",
+            "לקוחות: %d · מחוברים עכשיו: %d · דיווחו השבוע: %d · לא התחברו מעולם: %d" % (n["total"], n["online"], beats, n["never"]),
+            "תקלות קריטיות: %d · אזהרות: %d · פניות חדשות השבוע: %d" % (len(crit), len(warn), fb), ""]
+    if crit:
+        text += ["תקלות קריטיות:"] + crit[:40] + [""]
+    if warn:
+        text += ["אזהרות:"] + warn[:60] + [""]
+    if versions:
+        text += ["גרסאות במחשבים: " + ", ".join("%s (%d)" % kv for kv in sorted(versions.items(), reverse=True)), ""]
+    text.append("מרכז הבקרה: %s" % (app.config.get("PUBLIC_URL") or ""))
+    return "עת רצון - דוח שבועי %s" % now.strftime("%d/%m/%Y"), "\n".join(text)
+
+
+def maybe_automations(conn, now=None):
+    now = now or utcnow()
+    if app.config.get("NO_AUTOMATIONS"):
+        return
+    if not _ns_claim(conn, "auto_last", iso(now), below=iso(now - timedelta(seconds=AUTO_EVERY_SECONDS))):
+        return
+    to = alert_recipient()
+    mails = []
+    m = critical_mail(conn, now)          # המצב נשמר גם בלי מייל מוגדר, כדי שלא ישלחו תקלות ישנות בהגדרה
+    if m:
+        mails.append(m)
+    day = now.strftime("%Y-%m-%d")
+    if to and _ns_claim(conn, "lic_day", day):
+        m = license_mail(conn, now)
+        if m:
+            mails.append(m)
+    week = "%d-%02d" % now.isocalendar()[:2]
+    if to and now.weekday() == 6 and now.hour >= WEEKLY_REPORT_UTC_HOUR and _ns_claim(conn, "weekly", week):
+        mails.append(weekly_mail(conn, now))
+    conn.commit()
+    if to:
+        for subj, text in mails:
+            _send_async(to, subj, text)
+        for subj, _ in mails:
+            audit(conn, "auto_mail", "נשלח מייל אוטומטי: %s" % subj[:150], username="מערכת")
+        conn.commit()
+
+
+# גיבוי מלא של נתוני מרכז הבקרה (להורדה למחשב של היוצר, למשל מהמשימה האוטומטית השבועית):
+# המסד (עותק בטוח), מפתח חתימת הרישיונות, מפתח ההפעלה, הגדרות המייל ומה שבתיקיית data - בלי גיבויים ישנים
+# ובלי חבילות עדכון (הן נבנות מחדש מהקוד).
+BACKUP_SKIP = ("backups", "releases")
+
+
+@app.route("/api/backup/full")
+@login_required(roles=("owner",))
+def api_backup_full():
+    snap = backup_now()
+    _last_backup["t"] = datetime.now()
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.write(snap, "data/control_center.db")
+        for root, dirs, files in os.walk(DATA_DIR):
+            rel = os.path.relpath(root, DATA_DIR)
+            if rel.split(os.sep)[0] in BACKUP_SKIP:
+                dirs[:] = []
+                continue
+            for f in files:
+                if f.startswith("control_center.db") or f.endswith(".tmp"):
+                    continue
+                full = os.path.join(root, f)
+                z.write(full, os.path.join("data", os.path.relpath(full, DATA_DIR)).replace(os.sep, "/"))
+        z.writestr("BACKUP_INFO.txt", "Et Ratzon control center backup %s (version %s)\n" % (iso(utcnow()), APP_VERSION))
+    audit(db(), "backup_full", "הורד גיבוי מלא של נתוני מרכז הבקרה")
+    db().commit()
+    buf.seek(0)
+    resp = app.response_class(buf.getvalue(), mimetype="application/zip")
+    resp.headers["Content-Disposition"] = "attachment; filename=etratzon-cc-backup-%s.zip" % datetime.now().strftime("%Y%m%d-%H%M")
+    return resp
 
 
 def run_backups():

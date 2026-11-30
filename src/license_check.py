@@ -168,6 +168,11 @@ def evaluate_payload(payload, today):
             out["max_editors"] = max(1, min(50, int(payload["me"])))
     except (TypeError, ValueError):
         pass
+    try:      # תוספים בתשלום שהספק הפעיל ללקוח (ad), למשל "display" = לוח הצגה למסכים
+        if isinstance(payload.get("ad"), list):
+            out["addons"] = [str(a)[:20] for a in payload["ad"][:10]]
+    except Exception:
+        pass
     if status == "suspended":
         out.update(state="blocked", message="הרישיון הושעה ע\"י ספק המערכת - הצלצולים חסומים. יש לפנות לספק.")
         return out

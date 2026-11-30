@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>עת רצון - ניהול לוח ההצגה</title>
+<link rel="icon" href="/static/logo.png">
+<link rel="stylesheet" media="print" onload="this.media='all'"
+      href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700;900&family=Heebo:wght@400;500;700&display=swap">
+<style>
+  :root { --navy: #12305a; --navy-2: #1a406f; --brass: #c97a00; --brass-soft: #fff4dc; --bg: #eef2f7; --line: #d7dee8;
+          --text: #13233a; --muted: #5d6f87; --danger: #b42318; --ok: #17794a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Heebo', 'Rubik', 'Segoe UI', Arial, sans-serif; font-size: 15px; }
+  button, input, select, textarea { font-family: inherit; font-size: inherit; }
+  button { cursor: pointer; border: 1px solid var(--line); background: #fff; color: var(--text); border-radius: 8px; padding: 7px 14px; }
+  button:hover { background: #f4f7fb; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible { outline: 3px solid #7fb0ff; outline-offset: 1px; }
+  button.primary { background: var(--navy); color: #fff; border-color: var(--navy); }
+  button.primary:hover { background: var(--navy-2); }
+  button.danger { color: var(--danger); }
+  button.small { padding: 4px 9px; font-size: 13px; }
+  button:disabled { opacity: .45; cursor: default; }
+  header { background: var(--navy); color: #fff; padding: 12px 22px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  header img { width: 40px; height: 40px; border-radius: 10px; }
+  header h1 { font-family: 'Frank Ruhl Libre', 'David', serif; font-size: 24px; margin: 0; font-weight: 700; }
+  header .sub { color: #b9c9de; font-size: 14px; }
+  header .sp { flex: 1; }
+  header a.open { background: #f2b33d; color: #2b1d00; text-decoration: none; font-weight: 700; padding: 8px 16px; border-radius: 8px; }
+  header button { background: transparent; color: #fff; border-color: rgba(255,255,255,.35); }
+  header button:hover { background: rgba(255,255,255,.12); }
+  .banner { margin: 14px 22px 0; padding: 10px 14px; border-radius: 10px; background: var(--brass-soft); border: 1px solid #f0d08a; }
+  .banner.ok { background: #e7f6ee; border-color: #a9dcc0; }
+  nav { display: flex; gap: 4px; padding: 14px 22px 0; flex-wrap: wrap; }
+  nav button { border-radius: 9px 9px 0 0; border-bottom: 0; background: #dfe6ef; padding: 9px 18px; }
+  nav button.on { background: #fff; font-weight: 700; color: var(--navy); }
+  main { margin: 0 22px 30px; background: #fff; border: 1px solid var(--line); border-radius: 0 12px 12px 12px; padding: 18px; min-height: 420px; }
+  .cols { display: grid; grid-template-columns: 1fr 400px; gap: 20px; align-items: start; }
+  @media (max-width: 1100px) { .cols { grid-template-columns: 1fr; } }
+  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .toolbar .sp { flex: 1; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chips button { border-radius: 20px; padding: 4px 13px; font-size: 13px; }
+  .chips button.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .item { display: grid; grid-template-columns: auto 92px 1fr auto; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; }
+  .item.off { background: #f6f7f9; color: var(--muted); }
+  @media (max-width: 700px) { .item { grid-template-columns: auto 1fr; } .item > div:nth-child(3), .item .acts { grid-column: 1 / -1; } .tag { justify-self: start; }
+    main, nav, .banner { margin-inline: 10px; } nav { padding-inline: 0; } form.grid, .grid { grid-template-columns: 1fr; } }
+  .item .ord { display: flex; flex-direction: column; gap: 2px; }
+  .item .ord button { padding: 0 7px; line-height: 18px; font-size: 12px; }
+  .tag { display: inline-block; text-align: center; font-size: 12.5px; font-weight: 700; border-radius: 6px; padding: 3px 6px; background: #e4ecf7; color: var(--navy); }
+  .tag.learning { background: #fde9c8; color: #7a4a00; } .tag.enrichment { background: #dff3ec; color: #0f5c46; }
+  .tag.ticker { background: #f3e3f5; color: #6b2d5c; } .tag.video, .tag.image { background: #e7e5fb; color: #33308a; }
+  .item .ttl { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .meta { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .item .meta b { color: var(--danger); font-weight: 500; }
+  .item .acts { display: flex; gap: 6px; align-items: center; }
+  .item > div:nth-child(3) { min-width: 0; }
+  .switch { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+  .empty { padding: 34px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 10px; }
+  .side h3 { margin: 0 0 8px; font-size: 15px; }
+  .preview { width: 100%; aspect-ratio: 16 / 9; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #0b1d33; }
+  .preview iframe { width: 100%; height: 100%; border: 0; display: block; pointer-events: none; }
+  .screens { margin-top: 16px; font-size: 14px; }
+  .screens li { margin-bottom: 4px; } .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #b9c2cf; margin-inline-end: 6px; }
+  .dot.on { background: var(--ok); }
+  .hint { font-size: 13px; color: var(--muted); line-height: 1.55; }
+  .mediagrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+  .mcard { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .mcard .th { aspect-ratio: 16 / 9; background: #0b1d33; display: flex; align-items: center; justify-content: center; color: #fff; }
+  .mcard .th img, .mcard .th video { width: 100%; height: 100%; object-fit: cover; }
+  .mcard .inf { padding: 8px 10px; font-size: 13px; }
+  .mcard .inf div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  form.grid, .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px 16px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field.wide { grid-column: 1 / -1; }
+  .field label, .field .lbl { font-size: 13px; font-weight: 700; color: var(--muted); }
+  .field input[type=text], .field input[type=number], .field input[type=time], .field input[type=date], .field select, .field textarea {
+    border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; width: 100%; background: #fff; }
+  .field textarea { min-height: 84px; resize: vertical; }
+  .check { display: flex; align-items: center; gap: 7px; }
+  .days { display: flex; gap: 5px; flex-wrap: wrap; }
+  .days label { border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; cursor: pointer; font-weight: 500; color: var(--text); }
+  .days input { position: absolute; opacity: 0; }
+  .days label:has(input:checked) { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .days label:has(input:focus-visible) { outline: 3px solid #7fb0ff; }
+  fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin: 0; grid-column: 1 / -1; }
+  legend { font-weight: 700; padding: 0 6px; }
+  .overlay { position: fixed; inset: 0; background: rgba(11,29,51,.55); display: none; align-items: flex-start; justify-content: center; padding: 30px 14px; overflow: auto; z-index: 50; }
+  .overlay.on { display: flex; }
+  .modal { background: #fff; border-radius: 14px; width: min(720px, 100%); padding: 20px 22px; }
+  .modal h2 { margin: 0 0 14px; font-size: 20px; color: var(--navy); }
+  .modal .foot { display: flex; gap: 8px; margin-top: 16px; }
+  .modal .foot .sp { flex: 1; }
+  .err { color: var(--danger); font-size: 14px; min-height: 20px; margin-top: 8px; }
+  #toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: #13233a; color: #fff; padding: 10px 20px; border-radius: 10px; opacity: 0; transition: opacity .25s; z-index: 90; pointer-events: none; }
+  #toast.on { opacity: 1; } #toast.bad { background: var(--danger); }
+  table { border-collapse: collapse; width: 100%; } th, td { text-align: start; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  th { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <img src="/static/logo.png" alt="">
+  <div><h1>ניהול לוח ההצגה</h1><div class="sub" id="inst"></div></div>
+  <div class="sp"></div>
+  <span class="sub" id="who"></span>
+  <button id="logout" hidden>התנתקות</button>
+  <a class="open" href="/" target="_blank" rel="noopener">פתיחת מסך ההצגה</a>
+</header>
+<div class="banner" id="banner" hidden></div>
+<nav id="tabs">
+  <button data-tab="content" class="on">תוכן הלוח</button>
+  <button data-tab="media">תמונות וסרטונים</button>
+  <button data-tab="settings">הגדרות הלוח</button>
+  <button data-tab="ai">בקשת תוכן לימודי</button>
+</nav>
+<main id="main"></main>
+
+<div class="overlay" id="login-ov"><form class="modal" id="login-form" style="width:min(400px,100%)">
+  <h2>כניסה לניהול לוח ההצגה</h2>
+  <p class="hint">נכנסים עם שם המשתמש והסיסמה של מורשה עריכה במערכת הצלצולים.</p>
+  <div class="field"><label for="ln">שם משתמש</label><input type="text" id="ln" autocomplete="username"></div>
+  <div class="field" style="margin-top:10px"><label for="lp">סיסמה</label><input type="password" id="lp" autocomplete="current-password" style="border:1px solid var(--line);border-radius:8px;padding:7px 9px"></div>
+  <div class="err" id="login-err"></div>
+  <div class="foot"><button class="primary" type="submit">כניסה</button></div>
+</form></div>
+
+<div class="overlay" id="item-ov"><form class="modal" id="item-form"></form></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const DAYS = ["א", "ב", "ג", "ד", "ה", "ו", "ש"];
+const THEME_NAMES = { navy: "כחול כהה", chalk: "לוח ירוק", light: "בהיר" };
+const PREVIEW_SCREEN = "תצוגה מקדימה";
+let D = null, tab = "content", filter = "all", editing = null;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function toast(msg, bad) { const t = $("toast"); t.textContent = msg; t.className = "on" + (bad ? " bad" : ""); clearTimeout(toast.t); toast.t = setTimeout(() => t.className = "", bad ? 4500 : 2200); }
+async function api(url, opts) {
+  const o = Object.assign({ headers: {} }, opts || {});
+  if (o.json !== undefined) { o.method = o.method || "POST"; o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(o.json); }
+  const r = await fetch(url, o);
+  let data = {}; try { data = await r.json(); } catch (e) {}
+  if (r.status === 403 && url !== "/api/login") { showLogin(); throw new Error(data.error || "נדרשת התחברות"); }
+  if (!r.ok) throw new Error(data.error || "הפעולה נכשלה (" + r.status + ")");
+  return data;
+}
+function setData(d) { if (d) { D = d; render(); } }
+async function act(fn, okMsg) { try { const r = await fn(); setData(r && r.data); if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message, true); } }
+
+/* ---------- התחברות ---------- */
+function showLogin() { $("login-ov").classList.add("on"); setTimeout(() => $("ln").focus(), 50); }
+$("login-form").addEventListener("submit", async ev => {
+  ev.preventDefault(); $("login-err").textContent = "";
+  try { await api("/api/login", { json: { name: $("ln").value, password: $("lp").value } }); $("login-ov").classList.remove("on"); $("lp").value = ""; await load(); }
+  catch (e) { $("login-err").textContent = e.message; }
+});
+$("logout").addEventListener("click", async () => { await api("/api/logout", { method: "POST" }); location.reload(); });
+
+async function load() {
+  const s = await (await fetch("/api/session")).json();
+  $("who").textContent = s.user ? "מחובר: " + s.user.name : (s.editor ? "מחשב הצלצולים" : "");
+  $("logout").hidden = !s.user;
+  if (!s.editor) { showLogin(); return; }
+  try { setData(await api("/api/display/admin")); } catch (e) {}
+}
+
+/* ---------- תצוגה ---------- */
+function scheduleText(it) {
+  const p = [];
+  if (it.days && it.days.length && it.days.length < 7) p.push("ימים " + it.days.map(d => DAYS[d]).join(" "));
+  if (it.time_from || it.time_to) p.push((it.time_from || "00:00") + " עד " + (it.time_to || "24:00"));
+  if (it.date_from || it.date_to) p.push((it.date_from ? "מ-" + ddmm(it.date_from) : "") + (it.date_to ? " עד " + ddmm(it.date_to) : ""));
+  if (it.max_per_day) p.push("עד " + it.max_per_day + " פעמים ביום");
+  return p.length ? p.join(", ") : "מוצג תמיד";
+}
+const ddmm = iso => iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4);
+function render() {
+  if (!D) return;
+  $("inst").textContent = D.settings.title || D.institution || "";
+  const b = $("banner"); b.hidden = false; b.className = "banner" + (D.addon.active ? " ok" : "");
+  b.textContent = D.addon.active ? "התוסף \"לוח הצגה\" פעיל ברישיון של המוסד." : D.addon.message;
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === tab));
+  ({ content: renderContent, media: renderMedia, settings: renderSettings, ai: renderAI })[tab]();
+}
+$("tabs").addEventListener("click", ev => { const t = ev.target.dataset.tab; if (t) { tab = t; render(); } });
+
+function renderContent() {
+  const kinds = Object.assign({ all: "הכל" }, D.kinds);
+  const items = D.items.filter(i => filter === "all" || i.kind === filter);
+  const rows = items.map(it => {
+    const n = D.plays[it.id] || 0, snippet = it.kind === "ticker" ? [it.title, it.body].filter(Boolean).join(": ") : (it.title || it.body || it.media);
+    const idx = D.items.indexOf(it);
+    return `<div class="item ${it.enabled ? "" : "off"}" data-id="${it.id}">
+      <div class="ord"><button class="small" data-a="up" ${idx === 0 ? "disabled" : ""} aria-label="העלאה בסדר">▲</button><button class="small" data-a="down" ${idx === D.items.length - 1 ? "disabled" : ""} aria-label="הורדה בסדר">▼</button></div>
+      <span class="tag ${it.kind}">${esc(D.kinds[it.kind])}</span>
+      <div><div class="ttl">${esc(snippet)}${it.category ? ` <span class="hint">(${esc(it.category)})</span>` : ""}</div>
+        <div class="meta">${esc(scheduleText(it))}${it.media ? ", קובץ: " + esc(it.media) : ""}${it.media_ok ? "" : " <b>הקובץ חסר, הפריט לא מוצג</b>"}${it.kind !== "ticker" ? ", הוצג היום " + n + " פעמים" : ""}</div></div>
+      <div class="acts"><label class="switch"><input type="checkbox" data-a="toggle" ${it.enabled ? "checked" : ""}>פעיל</label>
+        <button class="small" data-a="edit">עריכה</button><button class="small danger" data-a="del">מחיקה</button></div></div>`;
+  }).join("");
+  const screens = D.screens.filter(s => s.name !== PREVIEW_SCREEN);
+  $("main").innerHTML = `<div class="cols"><div>
+      <div class="toolbar"><div class="chips">${Object.entries(kinds).map(([k, v]) => `<button data-f="${k}" class="${filter === k ? "on" : ""}">${esc(v)}</button>`).join("")}</div>
+        <div class="sp"></div><button class="primary" id="add">הוספת פריט</button></div>
+      <div id="list">${rows || `<div class="empty">אין פריטים מהסוג הזה. לוחצים "הוספת פריט" כדי להוסיף.</div>`}</div>
+      <p class="hint">הפריטים מוצגים במסך לפי הסדר כאן, בסבב. הודעות שהוגדרו במערכת הצלצולים מצטרפות אוטומטית, ולוח השעות השבועי משתלב לפי ההגדרות.</p>
+    </div>
+    <div class="side"><h3>כך נראה המסך עכשיו</h3>
+      <div class="preview"><iframe id="pv" title="תצוגה מקדימה של לוח ההצגה" src="/?screen=${encodeURIComponent(PREVIEW_SCREEN)}"></iframe></div>
+      <div class="screens"><h3>מסכים מחוברים</h3>${screens.length ? "<ul style='padding-inline-start:18px;margin:6px 0'>" + screens.map(s =>
+        `<li><span class="dot ${s.seconds_ago < D.screen_alive_seconds ? "on" : ""}"></span>${esc(s.name)} <span class="hint">${s.seconds_ago < D.screen_alive_seconds ? "מחובר" : "לא מחובר, נראה לפני " + ago(s.seconds_ago)}</span></li>`).join("") + "</ul>"
+        : `<p class="hint">עוד לא נפתח אף מסך. פותחים את הכתובת של הלוח בדפדפן של הטלוויזיה, במסך מלא.</p>`}
+        <p class="hint">כתובת המסך: <b dir="ltr">${esc(location.origin)}/</b><br>כמה מסכים: מוסיפים שם לכל אחד, למשל <span dir="ltr">${esc(location.origin)}/?screen=קומה 2</span></p></div>
+    </div></div>`;
+  const old = renderContent.pv; if (old) { $("pv").replaceWith(old); } renderContent.pv = $("pv");
+}
+const ago = s => s < 3600 ? Math.max(1, Math.round(s / 60)) + " דקות" : Math.round(s / 3600) + " שעות";
+$("main").addEventListener("click", ev => {
+  const t = ev.target;
+  if (t.dataset.f) { filter = t.dataset.f; render(); return; }
+  if (t.id === "add") { openItem(null); return; }
+  const row = t.closest(".item"), a = t.dataset.a;
+  if (row && a) {
+    const id = row.dataset.id, it = D.items.find(i => i.id === id);
+    if (a === "edit") openItem(it);
+    else if (a === "del") { if (confirm("למחוק את הפריט \"" + (it.title || it.body || it.media).slice(0, 40) + "\"?")) act(() => api("/api/display/item/" + id, { method: "DELETE" }), "הפריט נמחק"); }
+    else if (a === "up" || a === "down") {
+      const ids = D.items.map(i => i.id), i = ids.indexOf(id), j = i + (a === "up" ? -1 : 1);
+      if (j >= 0 && j < ids.length) { [ids[i], ids[j]] = [ids[j], ids[i]]; act(() => api("/api/display/reorder", { json: { ids } })); }
+    }
+  }
+  if (t.dataset.m === "del") { if (confirm("למחוק את הקובץ " + t.dataset.name + "?")) act(() => api("/api/display/media/" + encodeURIComponent(t.dataset.name), { method: "DELETE" }), "הקובץ נמחק"); }
+  if (t.dataset.ai === "del") act(() => api("/api/display/ai-request/" + t.dataset.id, { method: "DELETE" }), "הבקשה נמחקה");
+});
+$("main").addEventListener("change", ev => {
+  const t = ev.target, row = t.closest(".item");
+  if (row && t.dataset.a === "toggle") act(() => api("/api/display/item/" + row.dataset.id + "/toggle", { json: { enabled: t.checked } }));
+  if (t.id === "up-file" && t.files[0]) upload(t.files[0]).then(() => { t.value = ""; });
+});
+
+/* ---------- מדיה ---------- */
+async function upload(file) {
+  const fd = new FormData(); fd.append("file", file);
+  toast("מעלה את " + file.name + "...");
+  try { const r = await api("/api/display/upload", { method: "POST", body: fd }); D = r.data; toast("הקובץ הועלה"); return r; }
+  catch (e) { toast(e.message, true); return null; }
+}
+const mb = n => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+function renderMedia() {
+  $("main").innerHTML = `<div class="toolbar"><label class="primary" style="background:var(--navy);color:#fff;border-radius:8px;padding:7px 14px;cursor:pointer">העלאת קובץ<input type="file" id="up-file" accept=".jpg,.jpeg,.png,.gif,.webp,.mp4,.webm" hidden></label>
+      <span class="hint">תמונות: jpg, png, gif, webp עד 15MB. סרטונים: mp4, webm עד 400MB.</span></div>
+    ${D.media.length ? `<div class="mediagrid">${D.media.map(m => `<div class="mcard"><div class="th">${m.kind === "image"
+        ? `<img loading="lazy" src="/media/${encodeURIComponent(m.name)}" alt="">` : `<video preload="metadata" muted src="/media/${encodeURIComponent(m.name)}#t=1"></video>`}</div>
+      <div class="inf"><div title="${esc(m.name)}"><b>${esc(m.name)}</b></div><div class="hint">${m.kind === "image" ? "תמונה" : "סרטון"}, ${mb(m.bytes)}, ${m.used ? "בשימוש ב-" + m.used + " פריטים" : "לא בשימוש"}</div>
+      <button class="small danger" style="margin-top:6px" data-m="del" data-name="${esc(m.name)}" ${m.used ? "disabled" : ""}>מחיקה</button></div></div>`).join("")}</div>`
+      : `<div class="empty">עוד לא הועלו קבצים. מעלים תמונה או סרטון, ואז בוחרים אותם בפריט בלוח.</div>`}`;
+}
+
+/* ---------- הגדרות ---------- */
+function renderSettings() {
+  const s = D.settings, chk = (k, label) => `<label class="check"><input type="checkbox" name="${k}" ${s[k] ? "checked" : ""}>${label}</label>`;
+  $("main").innerHTML = `<form class="grid" id="set-form" style="max-width:760px">
+    <div class="field wide"><label for="s-title">הכותרת בראש המסך</label><input type="text" id="s-title" name="title" value="${esc(s.title)}" placeholder="${esc(D.institution || "שם המוסד")}">
+      <span class="hint">ריק = שם המוסד ממערכת הצלצולים.</span></div>
+    <div class="field"><label for="s-theme">מראה</label><select id="s-theme" name="theme">${D.themes.map(t => `<option value="${t}" ${s.theme === t ? "selected" : ""}>${THEME_NAMES[t] || t}</option>`).join("")}</select></div>
+    <div class="field"><label for="s-dur">זמן הצגה לשקף, בשניות</label><input type="number" id="s-dur" name="default_duration" min="4" max="600" value="${s.default_duration}"></div>
+    <fieldset><legend>לוח הזמנים</legend><div class="grid">
+      ${chk("show_today", "סדר היום בצד המסך, עם הצלצול הבא")}
+      ${chk("show_music", "להציג גם הפסקות מוסיקה בסדר היום")}
+      ${chk("show_weekly", "שקף \"לוח השעות השבועי\"")}
+      <div class="field"><label for="s-we">הלוח השבועי מוצג אחרי כל כמה שקפים</label><input type="number" id="s-we" name="weekly_every" min="1" max="50" value="${s.weekly_every}"></div>
+      <div class="field"><label for="s-wd">זמן הצגת הלוח השבועי, בשניות</label><input type="number" id="s-wd" name="weekly_duration" min="8" max="600" value="${s.weekly_duration}"></div>
+    </div></fieldset>
+    <fieldset><legend>הודעות וקול</legend><div class="grid">
+      ${chk("show_ticker", "שורה רצה בתחתית המסך")}
+      ${chk("ticker_from_schedule", "לכלול הודעות \"שורה רצה\" ממערכת הצלצולים")}
+      ${chk("messages_from_schedule", "להציג כשקפים הודעות \"קובייה בלוח\" ממערכת הצלצולים")}
+      ${chk("video_sound", "לאפשר סרטונים עם קול (לפריטים שסומנו \"עם קול\")")}
+    </div></fieldset>
+    <div class="wide"><button class="primary" type="submit">שמירת ההגדרות</button></div></form>`;
+  $("set-form").addEventListener("submit", ev => {
+    ev.preventDefault(); const f = ev.target, body = {};
+    Array.from(f.elements).forEach(e => { if (e.name) body[e.name] = e.type === "checkbox" ? e.checked : e.value; });
+    act(() => api("/api/display/settings", { json: body }), "ההגדרות נשמרו");
+  });
+}
+
+/* ---------- בקשת תוכן לימודי (AI) ---------- */
+function renderAI() {
+  $("main").innerHTML = `<div style="max-width:760px">
+    <p class="hint" style="font-size:14px">כאן מגדירים קריטריונים לתוכן לימודי שייווצר עבור המוסד. <b>באב הטיפוס הבקשה נשמרת בלבד, ועדיין אין יצירה אוטומטית של התוכן.</b>
+      בשלב הבא הבקשה תישלח ליצירה, והתוצאה תחזור לכאן לאישור לפני שהיא מוצגת.</p>
+    <form class="grid" id="ai-form">
+      <div class="field wide"><label for="a-topic">הנושא ללימוד</label><input type="text" id="a-topic" maxlength="200" placeholder="למשל: לוח הכפל של 7" required></div>
+      <div class="field"><label for="a-aud">למי מיועד</label><input type="text" id="a-aud" maxlength="80" placeholder="למשל: כיתות ג-ד"></div>
+      <div class="field"><label for="a-len">אורך רצוי</label><select id="a-len"><option>עד דקה</option><option>1 עד 3 דקות</option><option>3 עד 5 דקות</option></select></div>
+      <div class="field wide"><label for="a-goal">מה התלמידים צריכים לדעת בסוף</label><textarea id="a-goal" maxlength="400"></textarea></div>
+      <div class="field"><label for="a-target">איפה יושמע או יוצג</label><select id="a-target"><option value="screen">במסכי ההצגה</option><option value="pa">בכריזה לכל המוסד</option></select></div>
+      <div class="wide"><button class="primary" type="submit">שמירת הבקשה</button></div></form>
+    <h3 style="margin-top:22px">בקשות שנשמרו</h3>
+    ${D.ai_requests.length ? `<table><tr><th>נושא</th><th>קהל</th><th>אורך</th><th>יעד</th><th>מצב</th><th></th></tr>${D.ai_requests.slice().reverse().map(r =>
+      `<tr><td>${esc(r.topic)}</td><td>${esc(r.audience)}</td><td>${esc(r.length)}</td><td>${r.target === "pa" ? "כריזה" : "מסכים"}</td><td>ממתינה</td>
+       <td><button class="small danger" data-ai="del" data-id="${r.id}">מחיקה</button></td></tr>`).join("")}</table>` : `<p class="hint">אין בקשות שמורות.</p>`}</div>`;
+  $("ai-form").addEventListener("submit", ev => {
+    ev.preventDefault();
+    act(() => api("/api/display/ai-request", { json: { topic: $("a-topic").value, audience: $("a-aud").value, length: $("a-len").value, goal: $("a-goal").value, target: $("a-target").value } }), "הבקשה נשמרה");
+  });
+}
+
+/* ---------- חלון פריט ---------- */
+function openItem(it) {
+  editing = it ? Object.assign({}, it) : { kind: filter !== "all" ? filter : "message", enabled: true, days: [], fit: "contain" };
+  drawItem(); $("item-ov").classList.add("on");
+}
+function readForm() {
+  const f = $("item-form"), g = n => f.elements[n], v = n => g(n) ? g(n).value : (editing[n] || "");
+  Object.assign(editing, { kind: v("kind"), title: v("title"), body: v("body"), category: v("category"), answer: v("answer"), media: v("media"),
+    duration: v("duration"), max_per_day: v("max_per_day"), time_from: v("time_from"), time_to: v("time_to"), date_from: v("date_from"), date_to: v("date_to"),
+    fit: g("fit") && g("fit").checked ? "cover" : "contain", sound: !!(g("sound") && g("sound").checked), enabled: g("enabled").checked,
+    bg: g("use_bg") && g("use_bg").checked ? g("bg").value : "", color: g("use_color") && g("use_color").checked ? g("color").value : "",
+    days: Array.from(f.querySelectorAll("input[name=day]:checked")).map(x => +x.value) });
+}
+function drawItem() {
+  const it = editing, k = it.kind, has = (...ks) => ks.includes(k);
+  const mediaOpts = D.media.filter(m => k === "video" ? m.kind === "video" : k === "image" || k === "message" || k === "enrichment" ? m.kind === "image" : true);
+  const wantsMedia = has("image", "video", "learning", "message", "enrichment");
+  $("item-form").innerHTML = `<h2>${it.id ? "עריכת פריט" : "פריט חדש"}</h2><div class="grid">
+    <div class="field"><label for="f-kind">סוג</label><select id="f-kind" name="kind">${Object.entries(D.kinds).map(([x, n]) => `<option value="${x}" ${x === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>
+    ${has("enrichment", "learning") ? `<div class="field"><label for="f-cat">${k === "learning" ? "מקצוע או נושא" : "קטגוריה"}</label><input type="text" id="f-cat" name="category" maxlength="40" value="${esc(it.category)}" list="cats" placeholder="${k === "learning" ? "למשל: חשבון" : "למשל: הידעת?"}">
+      <datalist id="cats">${["הידעת?", "מילה באנגלית", "חידה", "פתגם", "טיפ ללמידה"].map(c => `<option value="${c}">`).join("")}</datalist></div>` : "<div></div>"}
+    <div class="field wide"><label for="f-title">${k === "ticker" ? "כותרת קצרה (לא חובה)" : "כותרת"}</label><input type="text" id="f-title" name="title" maxlength="120" value="${esc(it.title)}"></div>
+    <div class="field wide"><label for="f-body">${k === "ticker" ? "הטקסט שירוץ בתחתית המסך" : has("image", "video") ? "כיתוב מתחת (לא חובה)" : "תוכן"}</label><textarea id="f-body" name="body" maxlength="1500">${esc(it.body)}</textarea></div>
+    ${k === "enrichment" ? `<div class="field wide"><label for="f-ans">תשובה לחידה (נחשפת באמצע הזמן, לא חובה)</label><input type="text" id="f-ans" name="answer" maxlength="300" value="${esc(it.answer)}"></div>` : ""}
+    ${wantsMedia ? `<div class="field wide"><label for="f-media">${k === "video" ? "קובץ הסרטון" : k === "image" ? "קובץ התמונה" : k === "learning" ? "סרטון או תמונה" : "תמונה לצד הטקסט (לא חובה)"}</label>
+      <div style="display:flex;gap:8px"><select id="f-media" name="media" style="flex:1"><option value="">${has("image", "video") ? "בחירת קובץ" : "בלי קובץ"}</option>${mediaOpts.map(m => `<option ${m.name === it.media ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select>
+      <label style="border:1px solid var(--line);border-radius:8px;padding:7px 14px;cursor:pointer;white-space:nowrap">העלאת קובץ חדש<input type="file" id="f-up" accept="${k === "video" ? ".mp4,.webm" : k === "learning" ? ".jpg,.jpeg,.png,.gif,.webp,.mp4,.webm" : ".jpg,.jpeg,.png,.gif,.webp"}" hidden></label></div></div>` : ""}
+    ${has("message", "enrichment", "learning") ? `<div class="field"><span class="lbl">צבע רקע</span><label class="check"><input type="checkbox" name="use_bg" ${it.bg ? "checked" : ""}>צבע משלי <input type="color" name="bg" value="${it.bg || "#12305a"}"></label></div>
+      <div class="field"><span class="lbl">צבע טקסט</span><label class="check"><input type="checkbox" name="use_color" ${it.color ? "checked" : ""}>צבע משלי <input type="color" name="color" value="${it.color || "#ffffff"}"></label></div>` : ""}
+    ${k !== "ticker" ? `<div class="field"><label for="f-dur">זמן הצגה בשניות</label><input type="number" id="f-dur" name="duration" min="0" max="3600" value="${it.duration || ""}" placeholder="${has("video", "learning") ? "ריק = עד סוף הסרטון" : "ריק = " + D.settings.default_duration + " שניות"}"></div>
+      <div class="field"><label for="f-max">כמה פעמים ביום לכל היותר</label><input type="number" id="f-max" name="max_per_day" min="0" max="500" value="${it.max_per_day || ""}" placeholder="ריק = בלי הגבלה"></div>` : ""}
+    ${has("image", "video", "learning") ? `<label class="check"><input type="checkbox" name="fit" ${it.fit === "cover" ? "checked" : ""}>למלא את כל המסך (חיתוך בשוליים)</label>` : ""}
+    ${has("video", "learning") ? `<label class="check"><input type="checkbox" name="sound" ${it.sound ? "checked" : ""}>עם קול${D.settings.video_sound ? "" : " (כרגע קול כבוי בהגדרות הלוח)"}</label>` : ""}
+    <fieldset><legend>מתי להציג</legend><div class="grid">
+      <div class="field wide"><span class="lbl">ימים (בלי סימון = כל הימים)</span><div class="days">${DAYS.map((d, i) => `<label><input type="checkbox" name="day" value="${i}" ${(it.days || []).includes(i) ? "checked" : ""}>${d}</label>`).join("")}</div></div>
+      <div class="field"><label for="f-tf">משעה</label><input type="time" id="f-tf" name="time_from" value="${esc(it.time_from)}"></div>
+      <div class="field"><label for="f-tt">עד שעה</label><input type="time" id="f-tt" name="time_to" value="${esc(it.time_to)}"></div>
+      <div class="field"><label for="f-df">מתאריך</label><input type="date" id="f-df" name="date_from" value="${esc(it.date_from)}"></div>
+      <div class="field"><label for="f-dt">עד תאריך</label><input type="date" id="f-dt" name="date_to" value="${esc(it.date_to)}"></div>
+    </div></fieldset>
+    <label class="check"><input type="checkbox" name="enabled" ${it.enabled ? "checked" : ""}>פעיל</label></div>
+    <div class="err" id="item-err"></div>
+    <div class="foot"><button class="primary" type="submit">שמירה</button><button type="button" id="item-cancel">ביטול</button></div>`;
+}
+$("item-form").addEventListener("change", async ev => {
+  const t = ev.target;
+  if (t.name === "kind") { readForm(); if (!D.media.some(m => m.name === editing.media)) editing.media = ""; drawItem(); }
+  if (t.id === "f-up" && t.files[0]) { readForm(); const r = await upload(t.files[0]); if (r) editing.media = r.name; drawItem(); }
+});
+$("item-form").addEventListener("click", ev => { if (ev.target.id === "item-cancel") $("item-ov").classList.remove("on"); });
+$("item-form").addEventListener("submit", async ev => {
+  ev.preventDefault(); readForm(); $("item-err").textContent = "";
+  try { const r = await api("/api/display/item", { json: editing }); $("item-ov").classList.remove("on"); setData(r.data); toast("הפריט נשמר"); }
+  catch (e) { $("item-err").textContent = e.message; }
+});
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") $("item-ov").classList.remove("on"); });
+
+load();
+setInterval(() => { if (D && tab === "content" && !$("item-ov").classList.contains("on") && !$("login-ov").classList.contains("on")) api("/api/display/admin").then(setData).catch(() => {}); }, 30000);
+</script>
+</body>
+</html>
