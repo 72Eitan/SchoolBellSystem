@@ -1365,7 +1365,9 @@
                 "msg_color": "#1e2a3a",
                 "msg_bg": "#fff8d6",
                 "audio": "",
-                "uid": "0ed4bc39530a"
+                "uid": "0ed4bc39530a",
+                "volume": 85,
+                "loop": false
             }
         ],
         "Thursday": [
@@ -2052,7 +2054,7 @@
     },
     "overrides": [],
     "institution_info": {
-        "name": "צבי - ניסיון",
+        "name": "תיכון הצבי - דרכא - **ניסיון**",
         "contact": "איתן",
         "phone": "052-3587353",
         "email": "72eitan@gmail.com",
